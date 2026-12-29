@@ -6,10 +6,13 @@ import {
   applyInventoryMovement,
   canTransition,
   canTransitionEInvoice,
+  depreciationAmountForMonth,
   documentInvoiceAmounts,
   isWorkspaceData,
   makeId,
   validateDocument,
+  validateDepreciationDocument,
+  validateInvoiceSettlement,
 } from './accounting';
 import { createSeedWorkspace } from './seed';
 import type {
@@ -26,6 +29,7 @@ export interface AccountingState {
   hydrated: boolean;
   data: WorkspaceData;
   createDocument: (input: DocumentInput) => string;
+  createDepreciationDocument: (assetId: string) => string;
   transitionDocument: (documentId: string, next: DocumentStatus) => void;
   transitionInvoice: (invoiceId: string, next: Invoice['state']) => void;
   exportWorkspace: () => string;
@@ -120,6 +124,14 @@ export function useAccounting(): AccountingState {
       ) {
         throw new Error('Invoice documents require a customer or supplier.');
       }
+      const settlementErrors = validateInvoiceSettlement(data, input);
+      if (settlementErrors.length > 0) {
+        throw new Error(settlementErrors.join(' '));
+      }
+      const depreciationErrors = validateDepreciationDocument(data, input);
+      if (depreciationErrors.length > 0) {
+        throw new Error(depreciationErrors.join(' '));
+      }
       const now = new Date().toISOString();
       const document: AccountingDocument = {
         ...input,
@@ -139,7 +151,62 @@ export function useAccounting(): AccountingState {
       }));
       return document.id;
     },
-    [data.accounts]
+    [data]
+  );
+
+  const createDepreciationDocument = useCallback(
+    (assetId: string) => {
+      const asset = data.fixedAssets.find(
+        (candidate) => candidate.id === assetId
+      );
+      if (!asset) throw new Error('Fixed asset not found.');
+      const amount = depreciationAmountForMonth(
+        asset.cost,
+        asset.usefulLifeMonths,
+        asset.elapsedMonths + 1
+      );
+      const now = new Date().toISOString();
+      const date = now.slice(0, 10);
+      const period = date.slice(0, 7);
+      const document: AccountingDocument = {
+        id: makeId('doc'),
+        type: 'journal',
+        number: `DEP-${asset.code}-${period.replace('-', '')}`,
+        date,
+        description: `Monthly depreciation for ${asset.name} (${period})`,
+        status: 'pendingApproval',
+        eInvoiceState: 'notApplicable',
+        fixedAssetId: asset.id,
+        createdAt: now,
+        entries: [
+          {
+            id: makeId('entry'),
+            accountCode: '642',
+            debit: amount,
+            credit: 0,
+            memo: `${asset.code} monthly depreciation expense`,
+          },
+          {
+            id: makeId('entry'),
+            accountCode: '214',
+            debit: 0,
+            credit: amount,
+            memo: `${asset.code} accumulated depreciation`,
+          },
+        ],
+      };
+      const errors = [
+        ...validateDocument(document, data.accounts),
+        ...validateDepreciationDocument(data, document),
+      ];
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      setData((current) => ({
+        ...current,
+        documents: [document, ...current.documents],
+      }));
+      return document.id;
+    },
+    [data]
   );
 
   const transitionDocument = useCallback(
@@ -156,6 +223,22 @@ export function useAccounting(): AccountingState {
       if (next === 'approved') {
         const errors = validateDocument(document, data.accounts);
         if (errors.length > 0) throw new Error(errors.join(' '));
+        const settlementErrors = validateInvoiceSettlement(
+          data,
+          document,
+          documentId
+        );
+        if (settlementErrors.length > 0) {
+          throw new Error(settlementErrors.join(' '));
+        }
+        const depreciationErrors = validateDepreciationDocument(
+          data,
+          document,
+          documentId
+        );
+        if (depreciationErrors.length > 0) {
+          throw new Error(depreciationErrors.join(' '));
+        }
         applyInventoryMovement(data.items, document);
       }
       setData((current) => ({
@@ -164,6 +247,20 @@ export function useAccounting(): AccountingState {
           next === 'approved'
             ? applyInventoryMovement(current.items, document)
             : current.items,
+        fixedAssets:
+          next === 'approved' && document.fixedAssetId
+            ? current.fixedAssets.map((asset) =>
+                asset.id === document.fixedAssetId
+                  ? {
+                      ...asset,
+                      elapsedMonths: Math.min(
+                        asset.elapsedMonths + 1,
+                        asset.usefulLifeMonths
+                      ),
+                    }
+                  : asset
+              )
+            : current.fixedAssets,
         documents: current.documents.map((candidate) =>
           candidate.id === documentId
             ? {
@@ -178,7 +275,7 @@ export function useAccounting(): AccountingState {
         ),
       }));
     },
-    [data.accounts, data.documents, data.items]
+    [data]
   );
 
   const transitionInvoice = useCallback(
@@ -237,6 +334,7 @@ export function useAccounting(): AccountingState {
     hydrated,
     data,
     createDocument,
+    createDepreciationDocument,
     transitionDocument,
     transitionInvoice,
     exportWorkspace,

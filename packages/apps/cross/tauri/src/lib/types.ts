@@ -49,6 +49,8 @@ export interface AccountingDocument {
   eInvoiceState: EInvoiceState;
   itemSku?: string;
   quantity?: number;
+  settlementInvoiceId?: string;
+  fixedAssetId?: string;
   entries: Entry[];
   createdAt: string;
   approvedAt?: string;
@@ -110,5 +112,7 @@ export interface DocumentInput {
   description: string;
   itemSku?: string;
   quantity?: number;
+  settlementInvoiceId?: string;
+  fixedAssetId?: string;
   entries: Entry[];
 }

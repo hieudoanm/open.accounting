@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { invoiceSettlementRows } from './accounting';
 import { useAccounting } from './useAccounting';
 import type { DocumentInput } from './types';
 
@@ -214,6 +215,154 @@ describe('useAccounting workspace operations', () => {
     expect(
       result.current.data.items.find((item) => item.sku === 'SKU-001')?.onHand
     ).toBe((before?.onHand ?? 0) - 2);
+  });
+
+  it('allocates an approved customer receipt against an open sales invoice', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const before = invoiceSettlementRows(result.current.data).find(
+      (row) => row.invoice.id === 'inv-out-1'
+    );
+    expect(before?.outstandingAmount).toBe(580_000_000);
+
+    let documentId = '';
+    act(() => {
+      documentId = result.current.createDocument({
+        type: 'receipt',
+        number: 'RC-TEST-SETTLE',
+        date: '2026-12-22',
+        partyId: 'customer-1',
+        description: 'Partial settlement of EINV-000881',
+        settlementInvoiceId: 'inv-out-1',
+        entries: [
+          {
+            id: 'cash',
+            accountCode: '112',
+            debit: 50_000_000,
+            credit: 0,
+            memo: 'Customer bank receipt',
+          },
+          {
+            id: 'receivable',
+            accountCode: '131',
+            debit: 0,
+            credit: 50_000_000,
+            memo: 'Settle trade receivable',
+          },
+        ],
+      });
+    });
+    act(() => {
+      result.current.transitionDocument(documentId, 'pendingApproval');
+    });
+    act(() => {
+      result.current.transitionDocument(documentId, 'approved');
+    });
+
+    const row = invoiceSettlementRows(result.current.data).find(
+      (candidate) => candidate.invoice.id === 'inv-out-1'
+    );
+    expect(row?.settledAmount).toBe(350_000_000);
+    expect(row?.outstandingAmount).toBe(530_000_000);
+    expect(
+      result.current.data.documents.find(
+        (document) => document.id === documentId
+      )?.settlementInvoiceId
+    ).toBe('inv-out-1');
+  });
+
+  it('rejects settlement drafts that exceed the open invoice balance', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const documentCount = result.current.data.documents.length;
+
+    expect(() =>
+      result.current.createDocument({
+        type: 'receipt',
+        number: 'RC-TEST-OVER',
+        date: '2026-12-22',
+        partyId: 'customer-1',
+        description: 'Over-settlement attempt',
+        settlementInvoiceId: 'inv-out-1',
+        entries: [
+          {
+            id: 'cash',
+            accountCode: '112',
+            debit: 600_000_000,
+            credit: 0,
+            memo: 'Customer bank receipt',
+          },
+          {
+            id: 'receivable',
+            accountCode: '131',
+            debit: 0,
+            credit: 600_000_000,
+            memo: 'Settle trade receivable',
+          },
+        ],
+      })
+    ).toThrow('exceeds the open invoice balance');
+    expect(result.current.data.documents).toHaveLength(documentCount);
+  });
+
+  it('queues depreciation and increments asset elapsed life on approval', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const before = result.current.data.fixedAssets.find(
+      (asset) => asset.id === 'asset-1'
+    );
+    expect(before?.elapsedMonths).toBe(18);
+
+    let documentId = '';
+    act(() => {
+      documentId = result.current.createDepreciationDocument('asset-1');
+    });
+
+    const pending = result.current.data.documents.find(
+      (document) => document.id === documentId
+    );
+    expect(pending).toMatchObject({
+      type: 'journal',
+      status: 'pendingApproval',
+      fixedAssetId: 'asset-1',
+    });
+    expect(pending?.entries).toEqual([
+      expect.objectContaining({
+        accountCode: '642',
+        debit: 7_500_000,
+      }),
+      expect.objectContaining({
+        accountCode: '214',
+        credit: 7_500_000,
+      }),
+    ]);
+
+    act(() => {
+      result.current.transitionDocument(documentId, 'approved');
+    });
+
+    expect(
+      result.current.data.fixedAssets.find((asset) => asset.id === 'asset-1')
+        ?.elapsedMonths
+    ).toBe(19);
+    expect(
+      result.current.data.documents.find(
+        (document) => document.id === documentId
+      )?.status
+    ).toBe('approved');
+  });
+
+  it('prevents duplicate depreciation journals in the same month', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    act(() => {
+      result.current.createDepreciationDocument('asset-1');
+    });
+
+    expect(() => result.current.createDepreciationDocument('asset-1')).toThrow(
+      'already has a depreciation document'
+    );
   });
 
   it('rejects invalid document and invoice transitions before mutating state', async () => {

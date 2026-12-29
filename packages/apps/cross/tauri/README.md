@@ -16,9 +16,11 @@ pnpm dev:desktop
 The implemented slices cover double-entry validation, document approval, cash
 movement summaries, purchasing and sales invoices, integer VAT splitting, linked
 e-invoice lifecycle controls, stock movements on invoice approval,
-weighted-average inventory cost, trial balance, income statement, VAT summary,
-fixed-asset master data, document detail drill-down, offline review hints, and
-JSON import/export.
+weighted-average inventory cost, invoice-linked receipt/payment settlement,
+over-settlement prevention, receivable/payable aging, direct cash-flow
+reporting, fixed-asset depreciation journal workflows, trial balance, income
+statement, VAT summary, fixed-asset master data, document detail drill-down,
+offline review hints, and JSON import/export.
 
 ## Screenshots
 

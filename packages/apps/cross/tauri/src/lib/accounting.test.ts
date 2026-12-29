@@ -1,24 +1,33 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  accumulatedDepreciation,
   applyInventoryMovement,
   approvedDocuments,
   canTransition,
   canTransitionEInvoice,
+  cashFlowReport,
   cashPosition,
   cashMovement,
+  depreciationAmountForMonth,
   documentInvoiceAmounts,
+  documentSettlementAmount,
   entriesBalance,
   formatVnd,
   incomeStatement,
   inventoryValue,
+  invoiceAgingBucket,
+  invoiceSettlementRows,
   isWorkspaceData,
   monthlyDepreciation,
+  netBookValue,
   reviewWorkspace,
   taxSummary,
   trialBalance,
   trialBalanceTotals,
   validateDocument,
+  validateDepreciationDocument,
+  validateInvoiceSettlement,
 } from './accounting';
 import { TT99_ACCOUNTS } from './accounts';
 import { createSeedWorkspace } from './seed';
@@ -94,17 +103,17 @@ describe('reports', () => {
   it('builds a balanced trial balance from approved documents only', () => {
     const rows = trialBalance(workspace);
     const totals = trialBalanceTotals(rows);
-    expect(approvedDocuments(workspace)).toHaveLength(2);
+    expect(approvedDocuments(workspace)).toHaveLength(5);
     expect(totals.debit).toBe(totals.credit);
     expect(rows.find((row) => row.account.code === '112')?.balance).toBe(
-      2_000_000_000
+      2_235_000_000
     );
   });
 
   it('calculates income, cash and inventory positions', () => {
     expect(incomeStatement(workspace).revenue).toBe(800_000_000);
-    expect(incomeStatement(workspace).profitBeforeTax).toBe(800_000_000);
-    expect(cashPosition(workspace).total).toBe(2_000_000_000);
+    expect(incomeStatement(workspace).profitBeforeTax).toBe(650_000_000);
+    expect(cashPosition(workspace).total).toBe(2_235_000_000);
     expect(inventoryValue(workspace)).toBeGreaterThan(0);
   });
 });
@@ -132,19 +141,72 @@ describe('operational summaries', () => {
   it('summarizes VAT from approved documents only', () => {
     expect(taxSummary(workspace)).toEqual({
       outputVat: 80_000_000,
-      inputVat: 0,
-      vatPayable: 80_000_000,
+      inputVat: 15_000_000,
+      vatPayable: 65_000_000,
       netOutput: 800_000_000,
-      netInput: 0,
+      netInput: 150_000_000,
     });
   });
 
   it('summarizes approved cash movement', () => {
     expect(cashMovement(workspace)).toEqual({
-      receipts: 2_000_000_000,
-      payments: 0,
-      net: 2_000_000_000,
+      receipts: 2_300_000_000,
+      payments: 65_000_000,
+      net: 2_235_000_000,
     });
+  });
+
+  it('classifies direct cash flow across approved documents', () => {
+    expect(cashFlowReport(workspace)).toEqual({
+      operating: {
+        inflow: 300_000_000,
+        outflow: 65_000_000,
+        net: 235_000_000,
+      },
+      investing: { inflow: 0, outflow: 0, net: 0 },
+      financing: {
+        inflow: 2_000_000_000,
+        outflow: 0,
+        net: 2_000_000_000,
+      },
+      net: 2_235_000_000,
+    });
+  });
+
+  it('ignores cash-to-bank transfers in total cash flow', () => {
+    const transferred = {
+      ...workspace,
+      documents: [
+        ...workspace.documents,
+        {
+          id: 'doc-transfer-test',
+          type: 'journal' as const,
+          number: 'JV-TRANSFER',
+          date: '2026-12-20',
+          description: 'Cash to bank transfer',
+          status: 'approved' as const,
+          eInvoiceState: 'notApplicable' as const,
+          createdAt: '2026-12-20T00:00:00.000Z',
+          entries: [
+            {
+              id: 'cash-in',
+              accountCode: '111',
+              debit: 10_000_000,
+              credit: 0,
+              memo: 'Cash increase',
+            },
+            {
+              id: 'bank-out',
+              accountCode: '112',
+              debit: 0,
+              credit: 10_000_000,
+              memo: 'Bank decrease',
+            },
+          ],
+        },
+      ],
+    };
+    expect(cashFlowReport(transferred).net).toBe(2_235_000_000);
   });
 
   it('applies purchase movements with weighted-average cost', () => {
@@ -182,6 +244,218 @@ describe('operational summaries', () => {
         quantity: 10_000,
       })
     ).toThrow('only 820');
+  });
+});
+
+describe('invoice settlement and aging', () => {
+  const asOf = new Date('2026-12-29T00:00:00.000Z');
+
+  it('derives open balances and aging buckets from approved settlements', () => {
+    const rows = invoiceSettlementRows(createSeedWorkspace(), asOf);
+    expect(rows).toHaveLength(2);
+    const receivable = rows.find((row) => row.invoice.id === 'inv-out-1');
+    const payable = rows.find((row) => row.invoice.id === 'inv-in-2');
+    expect(receivable).toMatchObject({
+      grossAmount: 880_000_000,
+      settledAmount: 300_000_000,
+      outstandingAmount: 580_000_000,
+      settlementStatus: 'partiallySettled',
+      ageDays: 51,
+      agingBucket: '31-60',
+    });
+    expect(payable).toMatchObject({
+      grossAmount: 165_000_000,
+      settledAmount: 65_000_000,
+      outstandingAmount: 100_000_000,
+      settlementStatus: 'partiallySettled',
+      ageDays: 24,
+      agingBucket: '0-30',
+    });
+  });
+
+  it('excludes unapproved source invoices from settlement rows', () => {
+    const rows = invoiceSettlementRows(createSeedWorkspace(), asOf);
+    expect(rows.some((row) => row.invoice.id === 'inv-in-1')).toBe(false);
+  });
+
+  it('classifies aging bucket boundaries', () => {
+    expect(invoiceAgingBucket(0)).toBe('0-30');
+    expect(invoiceAgingBucket(30)).toBe('0-30');
+    expect(invoiceAgingBucket(31)).toBe('31-60');
+    expect(invoiceAgingBucket(61)).toBe('61-90');
+    expect(invoiceAgingBucket(91)).toBe('90+');
+  });
+
+  it('accepts a valid partial customer receipt allocation', () => {
+    const workspace = createSeedWorkspace();
+    expect(
+      validateInvoiceSettlement(workspace, {
+        type: 'receipt',
+        partyId: 'customer-1',
+        settlementInvoiceId: 'inv-out-1',
+        entries: [
+          {
+            id: 'cash',
+            accountCode: '112',
+            debit: 50_000_000,
+            credit: 0,
+            memo: 'bank receipt',
+          },
+          {
+            id: 'receivable',
+            accountCode: '131',
+            debit: 0,
+            credit: 50_000_000,
+            memo: 'settle receivable',
+          },
+        ],
+      })
+    ).toEqual([]);
+  });
+
+  it('allocates only the control-account amount for mixed cash documents', () => {
+    expect(
+      documentSettlementAmount({
+        type: 'receipt',
+        entries: [
+          {
+            id: 'cash',
+            accountCode: '112',
+            debit: 60_000_000,
+            credit: 0,
+            memo: 'bank receipt',
+          },
+          {
+            id: 'receivable',
+            accountCode: '131',
+            debit: 0,
+            credit: 40_000_000,
+            memo: 'invoice allocation',
+          },
+          {
+            id: 'other-income',
+            accountCode: '511',
+            debit: 0,
+            credit: 20_000_000,
+            memo: 'other operating income',
+          },
+        ],
+      })
+    ).toBe(40_000_000);
+    expect(
+      documentSettlementAmount({
+        type: 'payment',
+        entries: [
+          {
+            id: 'payable',
+            accountCode: '331',
+            debit: 35_000_000,
+            credit: 0,
+            memo: 'invoice allocation',
+          },
+          {
+            id: 'expense',
+            accountCode: '642',
+            debit: 5_000_000,
+            credit: 0,
+            memo: 'bank charge',
+          },
+          {
+            id: 'cash',
+            accountCode: '112',
+            debit: 0,
+            credit: 40_000_000,
+            memo: 'bank payment',
+          },
+        ],
+      })
+    ).toBe(35_000_000);
+  });
+
+  it('rejects over-settlement, direction mismatch and missing control accounts', () => {
+    const workspace = createSeedWorkspace();
+    const entries = [
+      {
+        id: 'cash',
+        accountCode: '112',
+        debit: 600_000_000,
+        credit: 0,
+        memo: 'bank receipt',
+      },
+      {
+        id: 'receivable',
+        accountCode: '131',
+        debit: 0,
+        credit: 600_000_000,
+        memo: 'settle receivable',
+      },
+    ];
+    expect(
+      validateInvoiceSettlement(workspace, {
+        type: 'receipt',
+        partyId: 'customer-1',
+        settlementInvoiceId: 'inv-out-1',
+        entries,
+      }).join(' ')
+    ).toContain('exceeds the open invoice balance');
+    expect(
+      validateInvoiceSettlement(workspace, {
+        type: 'payment',
+        partyId: 'customer-1',
+        settlementInvoiceId: 'inv-out-1',
+        entries,
+      }).join(' ')
+    ).toContain('Payments can only settle supplier purchase invoices');
+    expect(
+      validateInvoiceSettlement(workspace, {
+        type: 'receipt',
+        partyId: 'customer-1',
+        settlementInvoiceId: 'inv-out-1',
+        entries: [
+          {
+            id: 'cash',
+            accountCode: '112',
+            debit: 1_000,
+            credit: 0,
+            memo: 'bank receipt',
+          },
+          {
+            id: 'equity',
+            accountCode: '411',
+            debit: 0,
+            credit: 1_000,
+            memo: 'wrong control account',
+          },
+        ],
+      }).join(' ')
+    ).toContain('must credit trade receivables');
+  });
+
+  it('rejects settlement of invoices whose source document is not approved', () => {
+    const workspace = createSeedWorkspace();
+    expect(
+      validateInvoiceSettlement(workspace, {
+        type: 'payment',
+        partyId: 'supplier-1',
+        settlementInvoiceId: 'inv-in-1',
+        entries: [
+          {
+            id: 'payable',
+            accountCode: '331',
+            debit: 1_000,
+            credit: 0,
+            memo: 'settle payable',
+          },
+          {
+            id: 'cash',
+            accountCode: '112',
+            debit: 0,
+            credit: 1_000,
+            memo: 'bank payment',
+          },
+        ],
+      }).join(' ')
+    ).toContain('must be approved invoice documents');
   });
 });
 
@@ -223,6 +497,11 @@ describe('workflow and review', () => {
       ...item,
       onHand: item.reorderPoint,
     }));
+    const today = new Date().toISOString().slice(0, 10);
+    workspace.invoices = workspace.invoices.map((invoice) => ({
+      ...invoice,
+      date: today,
+    }));
     expect(reviewWorkspace(workspace)).toEqual([
       'No offline review exceptions detected.',
     ]);
@@ -230,9 +509,83 @@ describe('workflow and review', () => {
     expect(canTransition('draft', 'approved')).toBe(false);
   });
 
-  it('calculates straight-line monthly depreciation in integer dong', () => {
+  it('calculates straight-line depreciation positions in integer dong', () => {
+    const asset = createSeedWorkspace().fixedAssets[0];
     expect(monthlyDepreciation(720_000_000, 96)).toBe(7_500_000);
     expect(monthlyDepreciation(100, 0)).toBe(0);
+    expect(accumulatedDepreciation(asset)).toBe(135_000_000);
+    expect(netBookValue(asset)).toBe(585_000_000);
+    expect(depreciationAmountForMonth(100, 3, 1)).toBe(33);
+    expect(depreciationAmountForMonth(100, 3, 2)).toBe(33);
+    expect(depreciationAmountForMonth(100, 3, 3)).toBe(34);
+    expect(
+      accumulatedDepreciation({
+        cost: 100,
+        usefulLifeMonths: 3,
+        elapsedMonths: 3,
+      })
+    ).toBe(100);
+  });
+
+  it('validates depreciation journal amount, accounts and monthly uniqueness', () => {
+    const workspace = createSeedWorkspace();
+    const journal = {
+      type: 'journal' as const,
+      date: '2026-12-29',
+      fixedAssetId: 'asset-1',
+      entries: [
+        {
+          id: 'expense',
+          accountCode: '642',
+          debit: 7_500_000,
+          credit: 0,
+          memo: 'depreciation expense',
+        },
+        {
+          id: 'accumulated',
+          accountCode: '214',
+          debit: 0,
+          credit: 7_500_000,
+          memo: 'accumulated depreciation',
+        },
+      ],
+    };
+    expect(validateDepreciationDocument(workspace, journal)).toEqual([]);
+    expect(
+      validateDepreciationDocument(workspace, {
+        ...journal,
+        entries: journal.entries.map((entry) =>
+          entry.id === 'expense' ? { ...entry, debit: 7_000_000 } : entry
+        ),
+      }).join(' ')
+    ).toContain('must debit administrative expenses');
+    workspace.documents.push({
+      ...journal,
+      id: 'dep-existing',
+      number: 'DEP-FA-001-202612',
+      partyId: undefined,
+      description: 'Existing depreciation',
+      status: 'approved',
+      eInvoiceState: 'notApplicable',
+      createdAt: '2026-12-29T00:00:00.000Z',
+    });
+    expect(
+      validateDepreciationDocument(workspace, journal, 'dep-new').join(' ')
+    ).toContain('already has a depreciation document');
+  });
+
+  it('rejects depreciation for fully depreciated assets', () => {
+    const workspace = createSeedWorkspace();
+    workspace.fixedAssets[0].elapsedMonths =
+      workspace.fixedAssets[0].usefulLifeMonths;
+    expect(
+      validateDepreciationDocument(workspace, {
+        type: 'journal',
+        date: '2026-12-29',
+        fixedAssetId: 'asset-1',
+        entries: [],
+      }).join(' ')
+    ).toContain('already fully depreciated');
   });
 });
 

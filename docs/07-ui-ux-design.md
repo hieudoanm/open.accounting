@@ -7,7 +7,12 @@ Desktop-first workspace layout inside the Tauri shell.
 - Left navigation: module sections (cash, purchasing, sales, invoices,
   inventory, tax, assets, approvals, reports)
 - Document lists with status filters; document editors as focused forms
-- Reports as printable tables with export actions
+- Reports as printable tables with export actions, including invoice-aging and
+  cash-flow summary surfaces
+- Receipt/payment entry can allocate cash movements to open approved invoices
+  and pre-fills the appropriate receivable/payable control accounts
+- Fixed assets expose accumulated and net-book values plus a monthly action that
+  queues depreciation journals for approval
 
 ## Conventions
 

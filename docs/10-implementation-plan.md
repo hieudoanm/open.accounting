@@ -11,17 +11,22 @@
 - Sales/purchase VAT splitting and linked e-invoice lifecycle controls
 - Inventory movements on invoice approval with weighted-average cost and stock
   availability checks
+- Receipt/payment settlement allocation against approved open invoices with
+  over-settlement, party, direction and control-account validation
+- Receivable/payable open-balance aging and settlement status reporting
+- Direct cash-flow reporting across operating, investing and financing activity
+- Fixed-asset depreciation positions plus monthly depreciation journal
+  generation, duplicate-period prevention and approval-driven elapsed-life
+  updates
 - Document detail drill-down and deterministic offline review hints
 
 ## Next
 
-1. Bank reconciliation and receipt/payment settlement against open invoices
-2. Fixed-asset depreciation posting schedules
-3. Receivable/payable aging and cash-flow reports
-4. Warehouse-aware inventory movements and stock adjustment documents
-5. E-invoice adjustment/cancellation documents linked back to source invoices
-6. Richer AI-assisted review as an optional offline-tolerant layer
-7. Native backend persistence once the local-first product model stabilizes
+1. Bank statement reconciliation and unmatched cash movement review
+2. Warehouse-aware inventory movements and stock adjustment documents
+3. E-invoice adjustment/cancellation documents linked back to source invoices
+4. Richer AI-assisted review as an optional offline-tolerant layer
+5. Native backend persistence once the local-first product model stabilizes
 
 ## Principles
 

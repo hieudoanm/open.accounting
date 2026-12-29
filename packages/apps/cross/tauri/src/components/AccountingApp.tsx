@@ -27,19 +27,24 @@ import {
 } from 'react-icons/pi';
 
 import {
+  accumulatedDepreciation,
+  cashFlowReport,
   cashMovement,
   cashPosition,
   documentInvoiceAmounts,
   formatVnd,
   incomeStatement,
   inventoryValue,
+  invoiceSettlementRows,
   monthlyDepreciation,
+  netBookValue,
   reviewWorkspace,
   sumEntries,
   taxSummary,
   trialBalance,
   trialBalanceTotals,
   validateDocument,
+  type InvoiceSettlementRow,
 } from '@/lib/accounting';
 import { useAccounting } from '@/lib/useAccounting';
 import type {
@@ -141,6 +146,28 @@ function StatusBadge({ status }: { status: DocumentStatus }) {
           ? 'badge-error'
           : 'badge-neutral';
   const label = status === 'pendingApproval' ? 'pending approval' : status;
+  return (
+    <span className={cx('badge badge-sm font-semibold', style)}>{label}</span>
+  );
+}
+
+function SettlementStatusBadge({
+  status,
+}: {
+  status: InvoiceSettlementRow['settlementStatus'];
+}) {
+  const style =
+    status === 'settled'
+      ? 'badge-success'
+      : status === 'partiallySettled'
+        ? 'badge-warning'
+        : 'badge-neutral';
+  const label =
+    status === 'partiallySettled'
+      ? 'partially settled'
+      : status === 'settled'
+        ? 'settled'
+        : 'open';
   return (
     <span className={cx('badge badge-sm font-semibold', style)}>{label}</span>
   );
@@ -313,6 +340,153 @@ function DocumentsTable({
   );
 }
 
+function SettlementMetrics({
+  rows,
+  openLabel,
+  settledLabel,
+}: {
+  rows: InvoiceSettlementRow[];
+  openLabel: string;
+  settledLabel: string;
+}) {
+  const outstanding = rows.reduce(
+    (total, row) => total + row.outstandingAmount,
+    0
+  );
+  const settled = rows.reduce((total, row) => total + row.settledAmount, 0);
+  const aged = rows.filter(
+    (row) => row.outstandingAmount > 0 && row.ageDays > 30
+  );
+  return (
+    <div className="grid gap-4 md:grid-cols-3">
+      <MetricCard
+        label={openLabel}
+        value={formatVnd(outstanding)}
+        detail={`${rows.filter((row) => row.outstandingAmount > 0).length} invoice(s) still open`}
+      />
+      <MetricCard
+        label={settledLabel}
+        value={formatVnd(settled)}
+        detail="Approved invoice-linked cash allocations"
+      />
+      <MetricCard
+        label="Aged over 30 days"
+        value={formatVnd(
+          aged.reduce((total, row) => total + row.outstandingAmount, 0)
+        )}
+        detail={`${aged.length} invoice(s) in older aging buckets`}
+      />
+    </div>
+  );
+}
+
+function OpenInvoiceSettlementTable({
+  data,
+  direction,
+  onView,
+}: {
+  data: WorkspaceData;
+  direction: Invoice['direction'];
+  onView: (documentId: string) => void;
+}) {
+  const rows = invoiceSettlementRows(data)
+    .filter((row) => row.invoice.direction === direction)
+    .sort((a, b) => b.outstandingAmount - a.outstandingAmount);
+  if (rows.length === 0) {
+    return (
+      <EmptyState
+        title="No approved invoice balances"
+        body="Approve a customer or supplier invoice to start settlement tracking."
+      />
+    );
+  }
+  const totals = rows.reduce(
+    (total, row) => ({
+      gross: total.gross + row.grossAmount,
+      settled: total.settled + row.settledAmount,
+      outstanding: total.outstanding + row.outstandingAmount,
+    }),
+    { gross: 0, settled: 0, outstanding: 0 }
+  );
+  return (
+    <Card>
+      <div className="overflow-x-auto">
+        <table className="table-sm table whitespace-nowrap">
+          <thead>
+            <tr>
+              <th>Invoice</th>
+              <th>Source</th>
+              <th>Party</th>
+              <th>Date</th>
+              <th className="text-right">Gross</th>
+              <th className="text-right">Settled</th>
+              <th className="text-right">Outstanding</th>
+              <th>Age</th>
+              <th>Status</th>
+              <th className="text-right">
+                <span className="sr-only">View</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.invoice.id}>
+                <td className="font-mono font-bold">{row.invoice.number}</td>
+                <td className="font-mono">{row.sourceDocument.number}</td>
+                <td>{row.partyName}</td>
+                <td className="font-mono">{row.invoice.date}</td>
+                <td className="text-right font-mono">
+                  {formatVnd(row.grossAmount)}
+                </td>
+                <td className="text-right font-mono">
+                  {formatVnd(row.settledAmount)}
+                </td>
+                <td className="text-right font-mono font-bold">
+                  {formatVnd(row.outstandingAmount)}
+                </td>
+                <td>
+                  <span className="font-mono">{row.ageDays}d</span>
+                  <span className="badge badge-outline badge-sm ml-2">
+                    {row.agingBucket}
+                  </span>
+                </td>
+                <td>
+                  <SettlementStatusBadge status={row.settlementStatus} />
+                </td>
+                <td>
+                  <div className="flex justify-end">
+                    <button
+                      className="btn btn-xs btn-ghost btn-square"
+                      aria-label={`View source ${row.sourceDocument.number}`}
+                      onClick={() => onView(row.sourceDocument.id)}>
+                      <PiEye />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="font-bold">
+              <td colSpan={4}>Total</td>
+              <td className="text-right font-mono">
+                {formatVnd(totals.gross)}
+              </td>
+              <td className="text-right font-mono">
+                {formatVnd(totals.settled)}
+              </td>
+              <td className="text-right font-mono">
+                {formatVnd(totals.outstanding)}
+              </td>
+              <td colSpan={3} />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
 function DocumentDetailModal({
   data,
   document,
@@ -326,6 +500,12 @@ function DocumentDetailModal({
   const errors = validateDocument(document, data.accounts);
   const invoice = data.invoices.find(
     (candidate) => candidate.documentId === document.id
+  );
+  const settlementInvoice = data.invoices.find(
+    (candidate) => candidate.id === document.settlementInvoiceId
+  );
+  const fixedAsset = data.fixedAssets.find(
+    (candidate) => candidate.id === document.fixedAssetId
   );
   return (
     <div
@@ -420,7 +600,7 @@ function DocumentDetailModal({
               </tfoot>
             </table>
           </div>
-          <div className="mt-5 grid gap-3 text-sm md:grid-cols-3">
+          <div className="mt-5 grid gap-3 text-sm md:grid-cols-2 xl:grid-cols-5">
             <div className="bg-base-200 rounded-2xl p-4">
               <p className="text-base-content/45 text-xs font-bold uppercase">
                 Created
@@ -443,6 +623,24 @@ function DocumentDetailModal({
               </p>
               <p className="mt-1 font-mono">
                 {invoice ? `${invoice.number} · ${invoice.state}` : '—'}
+              </p>
+            </div>
+            <div className="bg-base-200 rounded-2xl p-4">
+              <p className="text-base-content/45 text-xs font-bold uppercase">
+                Settlement target
+              </p>
+              <p className="mt-1 font-mono">
+                {settlementInvoice
+                  ? `${settlementInvoice.number} · ${settlementInvoice.state}`
+                  : '—'}
+              </p>
+            </div>
+            <div className="bg-base-200 rounded-2xl p-4">
+              <p className="text-base-content/45 text-xs font-bold uppercase">
+                Fixed asset
+              </p>
+              <p className="mt-1 font-mono">
+                {fixedAsset ? `${fixedAsset.code} · ${fixedAsset.name}` : '—'}
               </p>
             </div>
           </div>
@@ -471,6 +669,7 @@ function NewDocumentModal({
     description: string;
     itemSku?: string;
     quantity?: number;
+    settlementInvoiceId?: string;
     entries: Array<{
       id: string;
       accountCode: string;
@@ -489,6 +688,7 @@ function NewDocumentModal({
   const [vatRate, setVatRate] = useState(10);
   const [itemSku, setItemSku] = useState('');
   const [quantity, setQuantity] = useState('1');
+  const [settlementInvoiceId, setSettlementInvoiceId] = useState('');
   const [error, setError] = useState('');
 
   const defaults: Record<DocumentType, [string, string]> = {
@@ -500,6 +700,36 @@ function NewDocumentModal({
   };
   const [debitAccount, setDebitAccount] = useState(defaults.receipt[0]);
   const [creditAccount, setCreditAccount] = useState(defaults.receipt[1]);
+
+  const settlementDirection =
+    type === 'receipt' ? 'outbound' : type === 'payment' ? 'inbound' : null;
+  const settlementOptions = settlementDirection
+    ? invoiceSettlementRows(data).filter(
+        (row) =>
+          row.invoice.direction === settlementDirection &&
+          row.invoice.partyId === partyId &&
+          row.outstandingAmount > 0
+      )
+    : [];
+
+  const chooseSettlement = (invoiceId: string) => {
+    setSettlementInvoiceId(invoiceId);
+    const row = settlementOptions.find(
+      (candidate) => candidate.invoice.id === invoiceId
+    );
+    if (!row) return;
+    setAmount(String(row.outstandingAmount));
+    setDescription(
+      `${type === 'receipt' ? 'Customer receipt' : 'Supplier payment'} for ${row.invoice.number}`
+    );
+    if (type === 'receipt') {
+      setDebitAccount('112');
+      setCreditAccount('131');
+    } else if (type === 'payment') {
+      setDebitAccount('331');
+      setCreditAccount('112');
+    }
+  };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -632,6 +862,10 @@ function NewDocumentModal({
           invoiceType && itemSku && movementQuantity > 0
             ? movementQuantity
             : undefined,
+        settlementInvoiceId:
+          (type === 'receipt' || type === 'payment') && settlementInvoiceId
+            ? settlementInvoiceId
+            : undefined,
         entries: entries.filter((entry) => entry.debit + entry.credit > 0),
       });
       onClose();
@@ -676,6 +910,7 @@ function NewDocumentModal({
                 onChange={(event) => {
                   const next = event.target.value as DocumentType;
                   setType(next);
+                  setSettlementInvoiceId('');
                   setDebitAccount(defaults[next][0]);
                   setCreditAccount(defaults[next][1]);
                 }}>
@@ -710,7 +945,10 @@ function NewDocumentModal({
               <select
                 className="select select-bordered w-full"
                 value={partyId}
-                onChange={(event) => setPartyId(event.target.value)}>
+                onChange={(event) => {
+                  setPartyId(event.target.value);
+                  setSettlementInvoiceId('');
+                }}>
                 <option value="">No party</option>
                 {data.parties.map((party) => (
                   <option key={party.id} value={party.id}>
@@ -719,6 +957,33 @@ function NewDocumentModal({
                 ))}
               </select>
             </label>
+            {type === 'receipt' || type === 'payment' ? (
+              <label className="form-control md:col-span-2">
+                <span className="label-text mb-1 font-semibold">
+                  Invoice settlement
+                </span>
+                <select
+                  className="select select-bordered w-full"
+                  value={settlementInvoiceId}
+                  onChange={(event) => chooseSettlement(event.target.value)}
+                  disabled={!partyId || settlementOptions.length === 0}>
+                  <option value="">No invoice allocation</option>
+                  {settlementOptions.map((row) => (
+                    <option key={row.invoice.id} value={row.invoice.id}>
+                      {row.invoice.number} · open{' '}
+                      {formatVnd(row.outstandingAmount)}
+                    </option>
+                  ))}
+                </select>
+                <span className="label-text-alt text-base-content/45 mt-1">
+                  {partyId
+                    ? settlementOptions.length > 0
+                      ? 'Selecting an invoice pre-fills the open balance and receivable/payable accounts.'
+                      : 'No approved open invoice balance exists for this party.'
+                    : 'Choose a party to allocate this cash movement to an open invoice.'}
+                </span>
+              </label>
+            ) : null}
             <label className="form-control md:col-span-2">
               <span className="label-text mb-1 font-semibold">Description</span>
               <input
@@ -735,7 +1000,8 @@ function NewDocumentModal({
               <select
                 className="select select-bordered w-full font-mono"
                 value={debitAccount}
-                onChange={(event) => setDebitAccount(event.target.value)}>
+                onChange={(event) => setDebitAccount(event.target.value)}
+                disabled={Boolean(settlementInvoiceId)}>
                 {data.accounts.map((account) => (
                   <option key={account.code} value={account.code}>
                     {account.code} · {account.name}
@@ -750,7 +1016,8 @@ function NewDocumentModal({
               <select
                 className="select select-bordered w-full font-mono"
                 value={creditAccount}
-                onChange={(event) => setCreditAccount(event.target.value)}>
+                onChange={(event) => setCreditAccount(event.target.value)}
+                disabled={Boolean(settlementInvoiceId)}>
                 {data.accounts.map((account) => (
                   <option key={account.code} value={account.code}>
                     {account.code} · {account.name}
@@ -939,78 +1206,228 @@ function Dashboard({ data }: { data: WorkspaceData }) {
   );
 }
 
+function invoiceAgingTotals(
+  rows: InvoiceSettlementRow[],
+  direction: Invoice['direction']
+): Record<InvoiceSettlementRow['agingBucket'], number> {
+  const totals: Record<InvoiceSettlementRow['agingBucket'], number> = {
+    '0-30': 0,
+    '31-60': 0,
+    '61-90': 0,
+    '90+': 0,
+  };
+  for (const row of rows) {
+    if (row.invoice.direction !== direction || row.outstandingAmount <= 0) {
+      continue;
+    }
+    totals[row.agingBucket] += row.outstandingAmount;
+  }
+  return totals;
+}
+
+function AgingReport({ data }: { data: WorkspaceData }) {
+  const rows = invoiceSettlementRows(data);
+  const buckets: Array<InvoiceSettlementRow['agingBucket']> = [
+    '0-30',
+    '31-60',
+    '61-90',
+    '90+',
+  ];
+  const reportRows = [
+    ['Receivables', invoiceAgingTotals(rows, 'outbound')],
+    ['Payables', invoiceAgingTotals(rows, 'inbound')],
+  ] as const;
+  const openInvoiceCount = rows.filter(
+    (row) => row.outstandingAmount > 0
+  ).length;
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black">Receivable/payable aging</h2>
+          <p className="text-base-content/50 mt-1 text-sm">
+            Outstanding approved invoice balances grouped by invoice age.
+          </p>
+        </div>
+        <span className="badge badge-outline">
+          {openInvoiceCount} open invoice(s)
+        </span>
+      </div>
+      <div className="mt-4 overflow-x-auto">
+        <table className="table-sm table">
+          <thead>
+            <tr>
+              <th>Balance</th>
+              {buckets.map((bucket) => (
+                <th key={bucket} className="text-right">
+                  {bucket} days
+                </th>
+              ))}
+              <th className="text-right">Total open</th>
+            </tr>
+          </thead>
+          <tbody>
+            {reportRows.map(([label, totals]) => {
+              const total = buckets.reduce(
+                (sum, bucket) => sum + totals[bucket],
+                0
+              );
+              return (
+                <tr key={label}>
+                  <td className="font-bold">{label}</td>
+                  {buckets.map((bucket) => (
+                    <td key={bucket} className="text-right font-mono">
+                      {formatVnd(totals[bucket])}
+                    </td>
+                  ))}
+                  <td className="text-right font-mono font-bold">
+                    {formatVnd(total)}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+function CashFlowReportCard({ data }: { data: WorkspaceData }) {
+  const report = cashFlowReport(data);
+  const rows = [
+    ['Operating activities', report.operating],
+    ['Investing activities', report.investing],
+    ['Financing activities', report.financing],
+  ] as const;
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black">Cash-flow summary</h2>
+          <p className="text-base-content/50 mt-1 text-sm">
+            Direct cash and bank movements across all approved documents.
+          </p>
+        </div>
+        <span className="badge badge-outline">net {formatVnd(report.net)}</span>
+      </div>
+      <div className="mt-4 overflow-x-auto">
+        <table className="table-sm table">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th className="text-right">Inflow</th>
+              <th className="text-right">Outflow</th>
+              <th className="text-right">Net</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([label, category]) => (
+              <tr key={label}>
+                <td className="font-bold">{label}</td>
+                <td className="text-right font-mono">
+                  {formatVnd(category.inflow)}
+                </td>
+                <td className="text-right font-mono">
+                  {formatVnd(category.outflow)}
+                </td>
+                <td className="text-right font-mono font-bold">
+                  {formatVnd(category.net)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="font-bold">
+              <td>Net cash movement</td>
+              <td colSpan={2} />
+              <td className="text-right font-mono">{formatVnd(report.net)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
 function Reports({ data }: { data: WorkspaceData }) {
   const rows = trialBalance(data);
   const totals = trialBalanceTotals(rows);
   const income = incomeStatement(data);
   return (
-    <div className="grid gap-4 xl:grid-cols-[1.35fr_0.65fr]">
-      <Card>
-        <h2 className="text-lg font-black">Trial balance</h2>
-        <div className="mt-4 overflow-x-auto">
-          <table className="table-sm table">
-            <thead>
-              <tr>
-                <th>Account</th>
-                <th>Name</th>
-                <th className="text-right">Debit</th>
-                <th className="text-right">Credit</th>
-                <th className="text-right">Balance</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr key={row.account.code}>
-                  <td className="font-mono font-bold">{row.account.code}</td>
-                  <td>{row.account.name}</td>
-                  <td className="text-right font-mono">
-                    {formatVnd(row.debit)}
-                  </td>
-                  <td className="text-right font-mono">
-                    {formatVnd(row.credit)}
-                  </td>
-                  <td className="text-right font-mono font-bold">
-                    {formatVnd(row.balance)}
-                  </td>
+    <>
+      <div className="grid gap-4 xl:grid-cols-[1.35fr_0.65fr]">
+        <Card>
+          <h2 className="text-lg font-black">Trial balance</h2>
+          <div className="mt-4 overflow-x-auto">
+            <table className="table-sm table">
+              <thead>
+                <tr>
+                  <th>Account</th>
+                  <th>Name</th>
+                  <th className="text-right">Debit</th>
+                  <th className="text-right">Credit</th>
+                  <th className="text-right">Balance</th>
                 </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr className="font-bold">
-                <td colSpan={2}>Total</td>
-                <td className="text-right font-mono">
-                  {formatVnd(totals.debit)}
-                </td>
-                <td className="text-right font-mono">
-                  {formatVnd(totals.credit)}
-                </td>
-                <td />
-              </tr>
-            </tfoot>
-          </table>
-        </div>
-      </Card>
-      <Card>
-        <h2 className="text-lg font-black">Income statement</h2>
-        <dl className="mt-4 space-y-4">
-          {[
-            ['Revenue', income.revenue],
-            ['Expenses', income.expenses],
-            ['Profit before tax', income.profitBeforeTax],
-            ['Output VAT payable', income.outputVat],
-          ].map(([label, value]) => (
-            <div
-              key={label}
-              className="border-base-200 flex items-center justify-between border-b pb-3 last:border-0">
-              <dt className="text-base-content/60 text-sm">{label}</dt>
-              <dd className="font-mono font-bold">
-                {formatVnd(Number(value))}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </Card>
-    </div>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={row.account.code}>
+                    <td className="font-mono font-bold">{row.account.code}</td>
+                    <td>{row.account.name}</td>
+                    <td className="text-right font-mono">
+                      {formatVnd(row.debit)}
+                    </td>
+                    <td className="text-right font-mono">
+                      {formatVnd(row.credit)}
+                    </td>
+                    <td className="text-right font-mono font-bold">
+                      {formatVnd(row.balance)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="font-bold">
+                  <td colSpan={2}>Total</td>
+                  <td className="text-right font-mono">
+                    {formatVnd(totals.debit)}
+                  </td>
+                  <td className="text-right font-mono">
+                    {formatVnd(totals.credit)}
+                  </td>
+                  <td />
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </Card>
+        <Card>
+          <h2 className="text-lg font-black">Income statement</h2>
+          <dl className="mt-4 space-y-4">
+            {[
+              ['Revenue', income.revenue],
+              ['Expenses', income.expenses],
+              ['Profit before tax', income.profitBeforeTax],
+              ['Output VAT payable', income.outputVat],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className="border-base-200 flex items-center justify-between border-b pb-3 last:border-0">
+                <dt className="text-base-content/60 text-sm">{label}</dt>
+                <dd className="font-mono font-bold">
+                  {formatVnd(Number(value))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+      </div>
+      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+        <AgingReport data={data} />
+        <CashFlowReportCard data={data} />
+      </div>
+    </>
   );
 }
 
@@ -1098,6 +1515,19 @@ export default function AccountingApp() {
     }
   };
 
+  const createDepreciation = (assetId: string) => {
+    try {
+      accounting.createDepreciationDocument(assetId);
+      setActiveModule('approvals');
+    } catch (cause) {
+      window.alert(
+        cause instanceof Error
+          ? cause.message
+          : 'Could not create depreciation journal.'
+      );
+    }
+  };
+
   const transitionInvoiceState = (
     invoiceId: string,
     next: Invoice['state']
@@ -1164,25 +1594,61 @@ export default function AccountingApp() {
         </div>
       </>
     );
-  } else if (activeModule === 'purchasing')
-    content = (
-      <DocumentsTable
-        data={data}
-        documents={documentsByType(['purchaseInvoice'])}
-        onTransition={transition}
-        onView={setSelectedDocumentId}
-      />
+  } else if (activeModule === 'purchasing') {
+    const rows = invoiceSettlementRows(data).filter(
+      (row) => row.invoice.direction === 'inbound'
     );
-  else if (activeModule === 'sales')
     content = (
-      <DocumentsTable
-        data={data}
-        documents={documentsByType(['salesInvoice'])}
-        onTransition={transition}
-        onView={setSelectedDocumentId}
-      />
+      <>
+        <SettlementMetrics
+          rows={rows}
+          openLabel="Open payables"
+          settledLabel="Settled payables"
+        />
+        <div className="mt-4">
+          <OpenInvoiceSettlementTable
+            data={data}
+            direction="inbound"
+            onView={setSelectedDocumentId}
+          />
+        </div>
+        <h2 className="mt-6 mb-3 text-lg font-black">Purchase documents</h2>
+        <DocumentsTable
+          data={data}
+          documents={documentsByType(['purchaseInvoice'])}
+          onTransition={transition}
+          onView={setSelectedDocumentId}
+        />
+      </>
     );
-  else if (activeModule === 'approvals')
+  } else if (activeModule === 'sales') {
+    const rows = invoiceSettlementRows(data).filter(
+      (row) => row.invoice.direction === 'outbound'
+    );
+    content = (
+      <>
+        <SettlementMetrics
+          rows={rows}
+          openLabel="Open receivables"
+          settledLabel="Collected receivables"
+        />
+        <div className="mt-4">
+          <OpenInvoiceSettlementTable
+            data={data}
+            direction="outbound"
+            onView={setSelectedDocumentId}
+          />
+        </div>
+        <h2 className="mt-6 mb-3 text-lg font-black">Sales documents</h2>
+        <DocumentsTable
+          data={data}
+          documents={documentsByType(['salesInvoice'])}
+          onTransition={transition}
+          onView={setSelectedDocumentId}
+        />
+      </>
+    );
+  } else if (activeModule === 'approvals')
     content = (
       <DocumentsTable
         data={data}
@@ -1354,37 +1820,94 @@ export default function AccountingApp() {
       </>
     );
   } else if (activeModule === 'assets') {
+    const currentPeriod = new Date().toISOString().slice(0, 7);
     content = (
       <Card>
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-black">Fixed-asset register</h2>
+            <p className="text-base-content/50 mt-1 text-sm">
+              Queue one straight-line depreciation journal per asset and month;
+              approval increments elapsed useful life.
+            </p>
+          </div>
+          <span className="badge badge-outline font-mono">
+            period {currentPeriod}
+          </span>
+        </div>
         <div className="overflow-x-auto">
-          <table className="table-sm table">
+          <table className="table-sm table whitespace-nowrap">
             <thead>
               <tr>
                 <th>Code</th>
                 <th>Asset</th>
                 <th className="text-right">Cost</th>
-                <th className="text-right">Monthly depreciation</th>
+                <th className="text-right">Monthly</th>
+                <th className="text-right">Accumulated</th>
+                <th className="text-right">Net book</th>
                 <th className="text-right">Elapsed</th>
+                <th className="text-right">Depreciation</th>
               </tr>
             </thead>
             <tbody>
-              {data.fixedAssets.map((asset) => (
-                <tr key={asset.id}>
-                  <td className="font-mono font-bold">{asset.code}</td>
-                  <td>{asset.name}</td>
-                  <td className="text-right font-mono">
-                    {formatVnd(asset.cost)}
-                  </td>
-                  <td className="text-right font-mono">
-                    {formatVnd(
-                      monthlyDepreciation(asset.cost, asset.usefulLifeMonths)
-                    )}
-                  </td>
-                  <td className="text-right font-mono">
-                    {asset.elapsedMonths}/{asset.usefulLifeMonths} months
-                  </td>
-                </tr>
-              ))}
+              {data.fixedAssets.map((asset) => {
+                const fullyDepreciated =
+                  asset.elapsedMonths >= asset.usefulLifeMonths;
+                const periodDocument = data.documents.find(
+                  (document) =>
+                    document.fixedAssetId === asset.id &&
+                    document.status !== 'cancelled' &&
+                    document.date.slice(0, 7) === currentPeriod
+                );
+                return (
+                  <tr key={asset.id}>
+                    <td className="font-mono font-bold">{asset.code}</td>
+                    <td>{asset.name}</td>
+                    <td className="text-right font-mono">
+                      {formatVnd(asset.cost)}
+                    </td>
+                    <td className="text-right font-mono">
+                      {formatVnd(
+                        monthlyDepreciation(asset.cost, asset.usefulLifeMonths)
+                      )}
+                    </td>
+                    <td className="text-right font-mono">
+                      {formatVnd(accumulatedDepreciation(asset))}
+                    </td>
+                    <td className="text-right font-mono font-bold">
+                      {formatVnd(netBookValue(asset))}
+                    </td>
+                    <td className="text-right font-mono">
+                      {asset.elapsedMonths}/{asset.usefulLifeMonths}
+                    </td>
+                    <td>
+                      <div className="flex justify-end">
+                        <button
+                          className="btn btn-xs btn-outline"
+                          aria-label={
+                            fullyDepreciated
+                              ? `Depreciation complete for ${asset.code}`
+                              : periodDocument
+                                ? periodDocument.status === 'approved'
+                                  ? `Depreciation posted for ${asset.code}`
+                                  : `Depreciation queued for ${asset.code}`
+                                : `Queue depreciation for ${asset.code}`
+                          }
+                          disabled={fullyDepreciated || Boolean(periodDocument)}
+                          onClick={() => createDepreciation(asset.id)}>
+                          {fullyDepreciated
+                            ? 'Fully depreciated'
+                            : periodDocument
+                              ? periodDocument.status === 'approved'
+                                ? 'Posted'
+                                : 'Queued'
+                              : 'Queue month'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -1531,11 +2054,11 @@ export default function AccountingApp() {
             action={undefined}
           />
           {content}
-          {activeModule === 'inventory' || activeModule === 'assets' ? (
+          {activeModule === 'inventory' ? (
             <div className="mt-4">
               <PlaceholderModule
                 title="Vertical slice in progress"
-                body="Master data is visible now; deeper operational document flows are planned after the cash and trial-balance slice."
+                body="Item master data is visible now; warehouse-aware movements and stock adjustment documents are planned next."
               />
             </div>
           ) : null}

@@ -25,6 +25,13 @@ Implemented local-first slices:
   lifecycle controls
 - stock-linked invoices that move inventory on approval, including
   weighted-average purchase cost and sales stock checks
+- receipt/payment allocation to open customer and supplier invoices, including
+  partial settlement, over-settlement prevention, control-account validation and
+  settlement drill-down
+- receivable/payable open balances with settlement status and aging buckets
+- direct cash-flow summaries across operating, investing and financing activity
+- fixed-asset accumulated/net-book depreciation positions and monthly
+  depreciation journals that enter the approval workflow
 - trial balance, income statement, VAT summary, inventory valuation and
   fixed-asset register surfaces
 - deterministic offline review hints plus JSON import/export/reset

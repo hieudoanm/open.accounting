@@ -1,0 +1,51 @@
+# @open-accounting/tauri
+
+Local-first Open Accounting product frontend. Next.js 16 static export + React
+19 + Tailwind CSS v4 + DaisyUI 5, embedded in a thin Tauri v2 shell. The app is
+English-first in copy, Vietnamese-first in accounting domain concepts, and must
+work without network access.
+
+## Current product scope
+
+Implemented first slice:
+
+- TT99/2025-inspired chart of accounts in `src/lib/accounts.ts`
+- integer-đồng double-entry document validation in `src/lib/accounting.ts`
+- draft → pending approval → approved/cancelled document workflow
+- cash/banking, purchasing and sales document lists
+- trial balance, income statement, cash and inventory positions
+- e-invoice, inventory, fixed asset, tax and offline review surfaces
+- JSON export/import/reset persistence in browser/webview `localStorage`
+
+Later modules should follow `docs/10-implementation-plan.md` and remain vertical
+slices. Approved documents are immutable; corrections are new documents.
+
+## Commands
+
+```bash
+pnpm dev            # Next.js on :3300
+pnpm build          # static export → out/
+pnpm typecheck
+pnpm lint
+pnpm test           # accounting-domain coverage enforced
+pnpm dev:desktop    # Tauri shell + frontend dev server
+pnpm build:desktop  # production native bundle
+```
+
+For `src-tauri` changes also run:
+
+```bash
+cd src-tauri
+cargo fmt --check
+cargo check
+cargo clippy -- -D warnings
+```
+
+## Conventions
+
+- Keep `output: 'export'`; no API routes, server runtime or required network.
+- Money is integer đồng in `src/lib`; format only at the UI edge.
+- Domain logic belongs in `src/lib`; components stay presentational.
+- Use `react-icons/pi`; the brand mark is `PiCalculatorBold`.
+- Grayscale-first UI; semantic colors only for status and validation states.
+- Do not copy MISA code, copy, artwork, icons, layouts or trade dress.

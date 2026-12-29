@@ -1,0 +1,109 @@
+export type AccountCategory =
+  'asset' | 'liability' | 'equity' | 'revenue' | 'expense';
+
+export type BalanceSide = 'debit' | 'credit';
+
+export interface Account {
+  code: string;
+  name: string;
+  category: AccountCategory;
+  normalSide: BalanceSide;
+  parentCode?: string;
+}
+
+export type PartyRole = 'customer' | 'supplier';
+
+export interface Party {
+  id: string;
+  role: PartyRole;
+  name: string;
+  taxCode: string;
+  riskLevel: 'low' | 'medium' | 'high';
+}
+
+export type DocumentType =
+  'receipt' | 'payment' | 'purchaseInvoice' | 'salesInvoice' | 'journal';
+
+export type DocumentStatus =
+  'draft' | 'pendingApproval' | 'approved' | 'cancelled';
+
+export type EInvoiceState =
+  'notApplicable' | 'draft' | 'issued' | 'cancelled' | 'adjusted';
+
+export interface Entry {
+  id: string;
+  accountCode: string;
+  debit: number;
+  credit: number;
+  memo: string;
+}
+
+export interface AccountingDocument {
+  id: string;
+  type: DocumentType;
+  number: string;
+  date: string;
+  partyId?: string;
+  description: string;
+  status: DocumentStatus;
+  eInvoiceState: EInvoiceState;
+  entries: Entry[];
+  createdAt: string;
+  approvedAt?: string;
+}
+
+export interface Invoice {
+  id: string;
+  direction: 'inbound' | 'outbound';
+  number: string;
+  partyId: string;
+  date: string;
+  netAmount: number;
+  vatAmount: number;
+  state: Exclude<EInvoiceState, 'notApplicable'>;
+}
+
+export interface Item {
+  sku: string;
+  name: string;
+  unit: string;
+  onHand: number;
+  reorderPoint: number;
+  unitCost: number;
+}
+
+export interface FixedAsset {
+  id: string;
+  code: string;
+  name: string;
+  cost: number;
+  usefulLifeMonths: number;
+  elapsedMonths: number;
+}
+
+export interface CompanyProfile {
+  name: string;
+  taxCode: string;
+  currency: 'VND';
+  accountingStandard: 'TT99/2025';
+}
+
+export interface WorkspaceData {
+  schemaVersion: 1;
+  company: CompanyProfile;
+  accounts: Account[];
+  parties: Party[];
+  documents: AccountingDocument[];
+  invoices: Invoice[];
+  items: Item[];
+  fixedAssets: FixedAsset[];
+}
+
+export interface DocumentInput {
+  type: DocumentType;
+  number: string;
+  date: string;
+  partyId?: string;
+  description: string;
+  entries: Entry[];
+}

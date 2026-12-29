@@ -1,0 +1,20 @@
+# 07 — UI/UX design
+
+Desktop-first workspace layout inside the Tauri shell.
+
+## Layout
+
+- Left navigation: module sections (cash, purchasing, sales, invoices,
+  inventory, tax, assets, approvals, reports)
+- Document lists with status filters; document editors as focused forms
+- Reports as printable tables with export actions
+
+## Conventions
+
+- Tailwind CSS v4 + DaisyUI 5; grayscale-first palette, semantic colors only for
+  success/warning/info/error states
+- Monospace for amounts, account codes and document numbers
+- Phosphor icons (`react-icons/pi`)
+- Vietnamese-aware formatting: đồng amounts grouped with dots or plain digits,
+  no decimal fraction
+- Dense, keyboard-friendly data entry — accountants live on the keyboard

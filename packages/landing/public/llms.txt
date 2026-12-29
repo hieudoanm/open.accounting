@@ -1,0 +1,6 @@
+# Open Accounting
+
+Clean-room, local-first accounting software covering cash, banking, purchasing,
+sales, invoices, inventory, tax, assets, reporting, approvals and reviewable
+automation. The public marketing site is a static Next.js export deployed to
+GitHub Pages.

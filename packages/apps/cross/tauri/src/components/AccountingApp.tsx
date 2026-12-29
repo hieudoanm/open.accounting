@@ -1,0 +1,1212 @@
+'use client';
+
+import { useMemo, useRef, useState } from 'react';
+import type { ChangeEvent, FormEvent, ReactNode } from 'react';
+import {
+  PiArrowCounterClockwise,
+  PiBank,
+  PiBookOpenText,
+  PiCalculatorBold,
+  PiCaretLeft,
+  PiChartLineUp,
+  PiCheckCircle,
+  PiClipboardText,
+  PiDownloadSimple,
+  PiFilePlus,
+  PiFiles,
+  PiGauge,
+  PiInvoice,
+  PiMoon,
+  PiPackage,
+  PiRobot,
+  PiSun,
+  PiUploadSimple,
+  PiVault,
+  PiWarningCircle,
+} from 'react-icons/pi';
+
+import {
+  cashPosition,
+  formatVnd,
+  incomeStatement,
+  inventoryValue,
+  monthlyDepreciation,
+  reviewWorkspace,
+  sumEntries,
+  trialBalance,
+  trialBalanceTotals,
+} from '@/lib/accounting';
+import { useAccounting } from '@/lib/useAccounting';
+import type {
+  AccountingDocument,
+  DocumentStatus,
+  DocumentType,
+  WorkspaceData,
+} from '@/lib/types';
+
+type ModuleId =
+  | 'dashboard'
+  | 'cash'
+  | 'purchasing'
+  | 'sales'
+  | 'invoices'
+  | 'inventory'
+  | 'tax'
+  | 'assets'
+  | 'approvals'
+  | 'reports'
+  | 'assistant'
+  | 'settings';
+
+const MODULES: Array<{ id: ModuleId; label: string; icon: typeof PiGauge }> = [
+  { id: 'dashboard', label: 'Overview', icon: PiGauge },
+  { id: 'cash', label: 'Cash & banking', icon: PiBank },
+  { id: 'purchasing', label: 'Purchasing', icon: PiVault },
+  { id: 'sales', label: 'Sales', icon: PiChartLineUp },
+  { id: 'invoices', label: 'E-invoices', icon: PiInvoice },
+  { id: 'inventory', label: 'Inventory', icon: PiPackage },
+  { id: 'tax', label: 'Tax', icon: PiClipboardText },
+  { id: 'assets', label: 'Fixed assets', icon: PiBookOpenText },
+  { id: 'approvals', label: 'Approvals', icon: PiCheckCircle },
+  { id: 'reports', label: 'Reports', icon: PiFiles },
+  { id: 'assistant', label: 'AI review', icon: PiRobot },
+  { id: 'settings', label: 'Settings', icon: PiArrowCounterClockwise },
+];
+
+function cx(...classes: Array<string | false | undefined>): string {
+  return classes.filter(Boolean).join(' ');
+}
+
+function Card({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section
+      className={cx(
+        'card border-base-300 bg-base-100 border shadow-sm',
+        className
+      )}>
+      <div className="card-body p-5">{children}</div>
+    </section>
+  );
+}
+
+function ModuleHeader({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description: string;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 className="text-2xl font-black tracking-tight">{title}</h1>
+        <p className="text-base-content/55 mt-1 max-w-2xl text-sm">
+          {description}
+        </p>
+      </div>
+      {action}
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: DocumentStatus }) {
+  const style =
+    status === 'approved'
+      ? 'badge-success'
+      : status === 'pendingApproval'
+        ? 'badge-warning'
+        : status === 'cancelled'
+          ? 'badge-error'
+          : 'badge-neutral';
+  const label = status === 'pendingApproval' ? 'pending approval' : status;
+  return (
+    <span className={cx('badge badge-sm font-semibold', style)}>{label}</span>
+  );
+}
+
+function EmptyState({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="border-base-300 grid place-items-center rounded-2xl border border-dashed p-10 text-center">
+      <PiWarningCircle className="text-base-content/30 mb-3 size-8" />
+      <h3 className="font-bold">{title}</h3>
+      <p className="text-base-content/50 mt-1 max-w-md text-sm">{body}</p>
+    </div>
+  );
+}
+
+function MetricCard({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: string;
+  detail: string;
+}) {
+  return (
+    <Card>
+      <p className="text-base-content/50 text-xs font-bold tracking-[0.18em] uppercase">
+        {label}
+      </p>
+      <p className="mt-2 font-mono text-2xl font-black tracking-tight">
+        {value}
+      </p>
+      <p className="text-base-content/50 mt-1 text-xs">{detail}</p>
+    </Card>
+  );
+}
+
+function documentTotal(document: AccountingDocument): number {
+  return sumEntries(document.entries).debit;
+}
+
+function partyName(data: WorkspaceData, partyId?: string): string {
+  return data.parties.find((party) => party.id === partyId)?.name ?? '—';
+}
+
+function actionLabel(
+  document: AccountingDocument
+): { next: DocumentStatus; label: string } | null {
+  if (document.status === 'draft')
+    return { next: 'pendingApproval', label: 'Submit' };
+  if (document.status === 'pendingApproval')
+    return { next: 'approved', label: 'Approve' };
+  return null;
+}
+
+function DocumentsTable({
+  data,
+  documents,
+  onTransition,
+}: {
+  data: WorkspaceData;
+  documents: AccountingDocument[];
+  onTransition: (id: string, next: DocumentStatus) => void;
+}) {
+  if (documents.length === 0) {
+    return (
+      <EmptyState
+        title="No documents"
+        body="Create a document to start this ledger slice."
+      />
+    );
+  }
+  return (
+    <div className="border-base-300 overflow-x-auto rounded-2xl border">
+      <table className="table-sm table">
+        <thead>
+          <tr>
+            <th>Number</th>
+            <th>Date</th>
+            <th>Party</th>
+            <th>Description</th>
+            <th className="text-right">Amount</th>
+            <th>Status</th>
+            <th className="text-right">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {documents.map((document) => {
+            const action = actionLabel(document);
+            return (
+              <tr key={document.id}>
+                <td className="font-mono font-bold">{document.number}</td>
+                <td className="font-mono">{document.date}</td>
+                <td>{partyName(data, document.partyId)}</td>
+                <td className="max-w-xs truncate">{document.description}</td>
+                <td className="text-right font-mono font-bold">
+                  {formatVnd(documentTotal(document))}
+                </td>
+                <td>
+                  <StatusBadge status={document.status} />
+                </td>
+                <td>
+                  <div className="flex justify-end gap-1">
+                    {action ? (
+                      <button
+                        className="btn btn-xs btn-primary"
+                        onClick={() => onTransition(document.id, action.next)}>
+                        {action.label}
+                      </button>
+                    ) : null}
+                    {document.status === 'pendingApproval' ? (
+                      <button
+                        className="btn btn-xs btn-ghost"
+                        onClick={() => onTransition(document.id, 'draft')}>
+                        Return
+                      </button>
+                    ) : null}
+                    {document.status !== 'approved' &&
+                    document.status !== 'cancelled' ? (
+                      <button
+                        className="btn btn-xs btn-ghost text-error"
+                        onClick={() => onTransition(document.id, 'cancelled')}>
+                        Cancel
+                      </button>
+                    ) : null}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function NewDocumentModal({
+  data,
+  initialNumber,
+  initialDate,
+  onClose,
+  onCreate,
+}: {
+  data: WorkspaceData;
+  initialNumber: string;
+  initialDate: string;
+  onClose: () => void;
+  onCreate: (input: {
+    type: DocumentType;
+    number: string;
+    date: string;
+    partyId?: string;
+    description: string;
+    entries: Array<{
+      id: string;
+      accountCode: string;
+      debit: number;
+      credit: number;
+      memo: string;
+    }>;
+  }) => void;
+}) {
+  const [type, setType] = useState<DocumentType>('receipt');
+  const [number, setNumber] = useState(initialNumber);
+  const [date, setDate] = useState(initialDate);
+  const [partyId, setPartyId] = useState('');
+  const [description, setDescription] = useState('');
+  const [amount, setAmount] = useState('');
+  const [vatRate, setVatRate] = useState(10);
+  const [error, setError] = useState('');
+
+  const defaults: Record<DocumentType, [string, string]> = {
+    receipt: ['112', '411'],
+    payment: ['642', '112'],
+    purchaseInvoice: ['156', '331'],
+    salesInvoice: ['131', '511'],
+    journal: ['642', '112'],
+  };
+  const [debitAccount, setDebitAccount] = useState(defaults.receipt[0]);
+  const [creditAccount, setCreditAccount] = useState(defaults.receipt[1]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    const value = Number.parseInt(
+      amount.replaceAll('.', '').replaceAll(',', ''),
+      10
+    );
+    if (!Number.isInteger(value) || value <= 0) {
+      setError('Enter a positive integer đồng amount.');
+      return;
+    }
+    try {
+      const invoiceType = type === 'purchaseInvoice' || type === 'salesInvoice';
+      const net = invoiceType ? Math.round(value / (1 + vatRate / 100)) : value;
+      const vat = invoiceType ? value - net : 0;
+      const entries = invoiceType
+        ? type === 'salesInvoice'
+          ? [
+              {
+                id: 'line-receivable',
+                accountCode: debitAccount,
+                debit: value,
+                credit: 0,
+                memo: description || 'Invoice gross amount',
+              },
+              {
+                id: 'line-revenue',
+                accountCode: creditAccount,
+                debit: 0,
+                credit: net,
+                memo: description || 'Net revenue',
+              },
+              {
+                id: 'line-output-vat',
+                accountCode: '3331',
+                debit: 0,
+                credit: vat,
+                memo: 'Output VAT',
+              },
+            ]
+          : [
+              {
+                id: 'line-inventory',
+                accountCode: debitAccount,
+                debit: net,
+                credit: 0,
+                memo: description || 'Net purchase',
+              },
+              {
+                id: 'line-input-vat',
+                accountCode: '33311',
+                debit: vat,
+                credit: 0,
+                memo: 'Input VAT',
+              },
+              {
+                id: 'line-payable',
+                accountCode: creditAccount,
+                debit: 0,
+                credit: value,
+                memo: description || 'Supplier payable',
+              },
+            ]
+        : [
+            {
+              id: 'line-debit',
+              accountCode: debitAccount,
+              debit: value,
+              credit: 0,
+              memo: description || 'Debit line',
+            },
+            {
+              id: 'line-credit',
+              accountCode: creditAccount,
+              debit: 0,
+              credit: value,
+              memo: description || 'Credit line',
+            },
+          ];
+      onCreate({
+        type,
+        number,
+        date,
+        partyId: partyId || undefined,
+        description,
+        entries,
+      });
+      onClose();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : 'Could not create the document.'
+      );
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/45 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true">
+      <button
+        className="fixed inset-0 cursor-default"
+        aria-label="Close dialog"
+        onClick={onClose}
+      />
+      <form
+        className="card bg-base-100 relative mx-auto mt-10 max-w-3xl shadow-2xl"
+        onSubmit={submit}>
+        <div className="card-body">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-xl font-black">New accounting document</h2>
+            <button
+              type="button"
+              className="btn btn-sm btn-circle btn-ghost"
+              onClick={onClose}>
+              ✕
+            </button>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <label className="form-control">
+              <span className="label-text mb-1 font-semibold">Type</span>
+              <select
+                className="select select-bordered"
+                value={type}
+                onChange={(event) => {
+                  const next = event.target.value as DocumentType;
+                  setType(next);
+                  setDebitAccount(defaults[next][0]);
+                  setCreditAccount(defaults[next][1]);
+                }}>
+                <option value="receipt">Receipt</option>
+                <option value="payment">Payment</option>
+                <option value="purchaseInvoice">Purchase invoice</option>
+                <option value="salesInvoice">Sales invoice</option>
+                <option value="journal">Manual journal</option>
+              </select>
+            </label>
+            <label className="form-control">
+              <span className="label-text mb-1 font-semibold">Number</span>
+              <input
+                className="input input-bordered font-mono"
+                value={number}
+                onChange={(event) => setNumber(event.target.value)}
+                required
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text mb-1 font-semibold">Date</span>
+              <input
+                className="input input-bordered font-mono"
+                type="date"
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+                required
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text mb-1 font-semibold">Party</span>
+              <select
+                className="select select-bordered"
+                value={partyId}
+                onChange={(event) => setPartyId(event.target.value)}>
+                <option value="">No party</option>
+                {data.parties.map((party) => (
+                  <option key={party.id} value={party.id}>
+                    {party.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-control md:col-span-2">
+              <span className="label-text mb-1 font-semibold">Description</span>
+              <input
+                className="input input-bordered"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                required
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text mb-1 font-semibold">
+                Debit account
+              </span>
+              <select
+                className="select select-bordered font-mono"
+                value={debitAccount}
+                onChange={(event) => setDebitAccount(event.target.value)}>
+                {data.accounts.map((account) => (
+                  <option key={account.code} value={account.code}>
+                    {account.code} · {account.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-control">
+              <span className="label-text mb-1 font-semibold">
+                Credit account
+              </span>
+              <select
+                className="select select-bordered font-mono"
+                value={creditAccount}
+                onChange={(event) => setCreditAccount(event.target.value)}>
+                {data.accounts.map((account) => (
+                  <option key={account.code} value={account.code}>
+                    {account.code} · {account.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="form-control md:col-span-2">
+              <span className="label-text mb-1 font-semibold">VAT rate</span>
+              <select
+                className="select select-bordered font-mono"
+                value={vatRate}
+                onChange={(event) => setVatRate(Number(event.target.value))}>
+                <option value={0}>0%</option>
+                <option value={5}>5%</option>
+                <option value={8}>8%</option>
+                <option value={10}>10%</option>
+              </select>
+            </label>
+            <label className="form-control md:col-span-2">
+              <span className="label-text mb-1 font-semibold">
+                Gross amount (integer đồng)
+              </span>
+              <input
+                className="input input-bordered font-mono"
+                inputMode="numeric"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                placeholder="1000000"
+                required
+              />
+              <span className="label-text-alt text-base-content/45 mt-1">
+                Purchase and sales invoices split this gross amount into net and
+                integer VAT lines.
+              </span>
+            </label>
+          </div>
+          {error ? (
+            <div className="alert alert-error mt-4 text-sm">{error}</div>
+          ) : null}
+          <div className="mt-6 flex justify-end gap-2">
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary">
+              <PiFilePlus /> Create draft
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Dashboard({ data }: { data: WorkspaceData }) {
+  const cash = cashPosition(data);
+  const income = incomeStatement(data);
+  const rows = trialBalance(data);
+  const totals = trialBalanceTotals(rows);
+  const pending = data.documents.filter(
+    (document) => document.status === 'pendingApproval'
+  ).length;
+  return (
+    <>
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <MetricCard
+          label="Cash position"
+          value={formatVnd(cash.total)}
+          detail="Cash on hand plus bank deposits"
+        />
+        <MetricCard
+          label="Revenue"
+          value={formatVnd(income.revenue)}
+          detail="Approved sales revenue"
+        />
+        <MetricCard
+          label="Inventory"
+          value={formatVnd(inventoryValue(data))}
+          detail={`${data.items.length} tracked items`}
+        />
+        <MetricCard
+          label="Approval queue"
+          value={String(pending)}
+          detail="Documents awaiting review"
+        />
+      </div>
+      <div className="mt-4 grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
+        <Card>
+          <h2 className="text-lg font-black">Close readiness</h2>
+          <div className="mt-4 space-y-4">
+            {[
+              [
+                'Double-entry control',
+                totals.debit === totals.credit ? 100 : 45,
+              ],
+              [
+                'Approval completion',
+                data.documents.length
+                  ? Math.round(
+                      ((data.documents.length - pending) /
+                        data.documents.length) *
+                        100
+                    )
+                  : 100,
+              ],
+              [
+                'Invoice lifecycle',
+                Math.round(
+                  (data.invoices.filter((invoice) => invoice.state === 'issued')
+                    .length /
+                    Math.max(data.invoices.length, 1)) *
+                    100
+                ),
+              ],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <div className="mb-1 flex justify-between text-sm">
+                  <span>{label}</span>
+                  <span className="font-mono">{value}%</span>
+                </div>
+                <progress
+                  className="progress progress-primary w-full"
+                  value={Number(value)}
+                  max="100"
+                />
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card>
+          <h2 className="text-lg font-black">Offline review hints</h2>
+          <ul className="mt-3 space-y-3 text-sm">
+            {reviewWorkspace(data)
+              .slice(0, 4)
+              .map((hint) => (
+                <li key={hint} className="flex gap-2">
+                  <PiRobot className="text-primary mt-0.5 shrink-0" />
+                  {hint}
+                </li>
+              ))}
+          </ul>
+        </Card>
+      </div>
+    </>
+  );
+}
+
+function Reports({ data }: { data: WorkspaceData }) {
+  const rows = trialBalance(data);
+  const totals = trialBalanceTotals(rows);
+  const income = incomeStatement(data);
+  return (
+    <div className="grid gap-4 xl:grid-cols-[1.35fr_0.65fr]">
+      <Card>
+        <h2 className="text-lg font-black">Trial balance</h2>
+        <div className="mt-4 overflow-x-auto">
+          <table className="table-sm table">
+            <thead>
+              <tr>
+                <th>Account</th>
+                <th>Name</th>
+                <th className="text-right">Debit</th>
+                <th className="text-right">Credit</th>
+                <th className="text-right">Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.account.code}>
+                  <td className="font-mono font-bold">{row.account.code}</td>
+                  <td>{row.account.name}</td>
+                  <td className="text-right font-mono">
+                    {formatVnd(row.debit)}
+                  </td>
+                  <td className="text-right font-mono">
+                    {formatVnd(row.credit)}
+                  </td>
+                  <td className="text-right font-mono font-bold">
+                    {formatVnd(row.balance)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="font-bold">
+                <td colSpan={2}>Total</td>
+                <td className="text-right font-mono">
+                  {formatVnd(totals.debit)}
+                </td>
+                <td className="text-right font-mono">
+                  {formatVnd(totals.credit)}
+                </td>
+                <td />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </Card>
+      <Card>
+        <h2 className="text-lg font-black">Income statement</h2>
+        <dl className="mt-4 space-y-4">
+          {[
+            ['Revenue', income.revenue],
+            ['Expenses', income.expenses],
+            ['Profit before tax', income.profitBeforeTax],
+            ['Output VAT payable', income.outputVat],
+          ].map(([label, value]) => (
+            <div
+              key={label}
+              className="border-base-200 flex items-center justify-between border-b pb-3 last:border-0">
+              <dt className="text-base-content/60 text-sm">{label}</dt>
+              <dd className="font-mono font-bold">
+                {formatVnd(Number(value))}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </Card>
+    </div>
+  );
+}
+
+function PlaceholderModule({ title, body }: { title: string; body: string }) {
+  return <EmptyState title={title} body={body} />;
+}
+
+export default function AccountingApp() {
+  const accounting = useAccounting();
+  const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
+  const [documentModalOpen, setDocumentModalOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [documentSeed, setDocumentSeed] = useState({
+    number: 'DOC-0001',
+    date: '2026-12-29',
+  });
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const { data } = accounting;
+
+  const documentsByType = useMemo(
+    () => (types: DocumentType[]) =>
+      data.documents.filter((document) => types.includes(document.type)),
+    [data.documents]
+  );
+
+  const changeTheme = (next: 'light' | 'dark') => {
+    setTheme(next);
+    document.documentElement.dataset.theme = `open-accounting-${next}`;
+    window.localStorage.setItem(
+      'open-accounting-theme',
+      `open-accounting-${next}`
+    );
+  };
+
+  const exportFile = () => {
+    const blob = new Blob([accounting.exportWorkspace()], {
+      type: 'application/json',
+    });
+    const url = URL.createObjectURL(blob);
+    const anchor = window.document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'open-accounting-workspace.json';
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    void file.text().then((text) => {
+      try {
+        accounting.importWorkspace(text);
+      } catch (cause) {
+        window.alert(cause instanceof Error ? cause.message : 'Import failed.');
+      }
+    });
+    event.target.value = '';
+  };
+
+  if (!accounting.hydrated) {
+    return (
+      <main className="bg-base-100 grid h-dvh place-items-center">
+        <div className="flex flex-col items-center gap-3">
+          <div className="bg-neutral text-neutral-content grid size-12 place-items-center rounded-2xl">
+            <PiCalculatorBold className="size-7" />
+          </div>
+          <span className="loading loading-spinner loading-md text-primary" />
+          <p className="text-base-content/55 text-sm">Loading local ledger…</p>
+        </div>
+      </main>
+    );
+  }
+
+  const transition = (id: string, next: DocumentStatus) => {
+    try {
+      accounting.transitionDocument(id, next);
+    } catch (cause) {
+      window.alert(
+        cause instanceof Error ? cause.message : 'Transition failed.'
+      );
+    }
+  };
+
+  const openDocumentModal = () => {
+    const now = new Date();
+    setDocumentSeed({
+      number: `DOC-${now.getFullYear()}-${String(Date.now()).slice(-4)}`,
+      date: now.toISOString().slice(0, 10),
+    });
+    setDocumentModalOpen(true);
+  };
+
+  const active =
+    MODULES.find((module) => module.id === activeModule) ?? MODULES[0];
+  const newButton = (
+    <button className="btn btn-primary btn-sm" onClick={openDocumentModal}>
+      <PiFilePlus /> New document
+    </button>
+  );
+
+  let content: ReactNode;
+  if (activeModule === 'dashboard') content = <Dashboard data={data} />;
+  else if (activeModule === 'cash')
+    content = (
+      <DocumentsTable
+        data={data}
+        documents={documentsByType(['receipt', 'payment'])}
+        onTransition={transition}
+      />
+    );
+  else if (activeModule === 'purchasing')
+    content = (
+      <DocumentsTable
+        data={data}
+        documents={documentsByType(['purchaseInvoice'])}
+        onTransition={transition}
+      />
+    );
+  else if (activeModule === 'sales')
+    content = (
+      <DocumentsTable
+        data={data}
+        documents={documentsByType(['salesInvoice'])}
+        onTransition={transition}
+      />
+    );
+  else if (activeModule === 'approvals')
+    content = (
+      <DocumentsTable
+        data={data}
+        documents={data.documents.filter(
+          (document) => document.status === 'pendingApproval'
+        )}
+        onTransition={transition}
+      />
+    );
+  else if (activeModule === 'reports') content = <Reports data={data} />;
+  else if (activeModule === 'invoices') {
+    content = (
+      <Card>
+        <div className="overflow-x-auto">
+          <table className="table-sm table">
+            <thead>
+              <tr>
+                <th>Number</th>
+                <th>Direction</th>
+                <th>Party</th>
+                <th className="text-right">Net</th>
+                <th className="text-right">VAT</th>
+                <th>State</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.invoices.map((invoice) => (
+                <tr key={invoice.id}>
+                  <td className="font-mono font-bold">{invoice.number}</td>
+                  <td>{invoice.direction}</td>
+                  <td>{partyName(data, invoice.partyId)}</td>
+                  <td className="text-right font-mono">
+                    {formatVnd(invoice.netAmount)}
+                  </td>
+                  <td className="text-right font-mono">
+                    {formatVnd(invoice.vatAmount)}
+                  </td>
+                  <td>
+                    <span className="badge badge-outline">{invoice.state}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    );
+  } else if (activeModule === 'inventory') {
+    content = (
+      <Card>
+        <div className="overflow-x-auto">
+          <table className="table-sm table">
+            <thead>
+              <tr>
+                <th>SKU</th>
+                <th>Item</th>
+                <th className="text-right">On hand</th>
+                <th className="text-right">Reorder point</th>
+                <th className="text-right">Unit cost</th>
+                <th className="text-right">Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.items.map((item) => (
+                <tr key={item.sku}>
+                  <td className="font-mono font-bold">{item.sku}</td>
+                  <td>
+                    {item.name}
+                    <span className="text-base-content/40 ml-2">
+                      {item.unit}
+                    </span>
+                  </td>
+                  <td className="text-right font-mono">{item.onHand}</td>
+                  <td className="text-right font-mono">{item.reorderPoint}</td>
+                  <td className="text-right font-mono">
+                    {formatVnd(item.unitCost)}
+                  </td>
+                  <td className="text-right font-mono font-bold">
+                    {formatVnd(item.onHand * item.unitCost)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    );
+  } else if (activeModule === 'tax') {
+    const income = incomeStatement(data);
+    content = (
+      <div className="grid gap-4 md:grid-cols-3">
+        <MetricCard
+          label="Output VAT"
+          value={formatVnd(income.outputVat)}
+          detail="Approved sales documents"
+        />
+        <MetricCard
+          label="Input VAT draft"
+          value={formatVnd(42_000_000)}
+          detail="Pending purchase invoice"
+        />
+        <MetricCard
+          label="Accounting standard"
+          value={data.company.accountingStandard}
+          detail="Vietnamese-first chart mapping"
+        />
+      </div>
+    );
+  } else if (activeModule === 'assets') {
+    content = (
+      <Card>
+        <div className="overflow-x-auto">
+          <table className="table-sm table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Asset</th>
+                <th className="text-right">Cost</th>
+                <th className="text-right">Monthly depreciation</th>
+                <th className="text-right">Elapsed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.fixedAssets.map((asset) => (
+                <tr key={asset.id}>
+                  <td className="font-mono font-bold">{asset.code}</td>
+                  <td>{asset.name}</td>
+                  <td className="text-right font-mono">
+                    {formatVnd(asset.cost)}
+                  </td>
+                  <td className="text-right font-mono">
+                    {formatVnd(
+                      monthlyDepreciation(asset.cost, asset.usefulLifeMonths)
+                    )}
+                  </td>
+                  <td className="text-right font-mono">
+                    {asset.elapsedMonths}/{asset.usefulLifeMonths} months
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    );
+  } else if (activeModule === 'assistant') {
+    content = (
+      <Card>
+        <h2 className="text-lg font-black">Offline-assisted review</h2>
+        <p className="text-base-content/55 mt-1 text-sm">
+          Deterministic local checks. They assist review and never post
+          automatically.
+        </p>
+        <ul className="mt-5 space-y-3">
+          {reviewWorkspace(data).map((hint) => (
+            <li
+              key={hint}
+              className="bg-base-200 flex gap-3 rounded-2xl p-4 text-sm">
+              <PiRobot className="text-primary mt-0.5 shrink-0" />
+              {hint}
+            </li>
+          ))}
+        </ul>
+      </Card>
+    );
+  } else {
+    content = (
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <h2 className="text-lg font-black">Company profile</h2>
+          <dl className="mt-4 space-y-3 text-sm">
+            <div className="flex justify-between">
+              <dt className="text-base-content/50">Name</dt>
+              <dd className="font-semibold">{data.company.name}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-base-content/50">Tax code</dt>
+              <dd className="font-mono">{data.company.taxCode}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-base-content/50">Currency</dt>
+              <dd className="font-mono">{data.company.currency}</dd>
+            </div>
+            <div className="flex justify-between">
+              <dt className="text-base-content/50">Standard</dt>
+              <dd>{data.company.accountingStandard}</dd>
+            </div>
+          </dl>
+        </Card>
+        <Card>
+          <h2 className="text-lg font-black">Workspace data</h2>
+          <p className="text-base-content/55 mt-1 text-sm">
+            Export a portable JSON ledger, import a previous export, or reset
+            demo data.
+          </p>
+          <div className="mt-5 flex flex-wrap gap-2">
+            <button className="btn btn-outline btn-sm" onClick={exportFile}>
+              <PiDownloadSimple /> Export JSON
+            </button>
+            <button
+              className="btn btn-outline btn-sm"
+              onClick={() => fileInputRef.current?.click()}>
+              <PiUploadSimple /> Import JSON
+            </button>
+            <button
+              className="btn btn-error btn-outline btn-sm"
+              onClick={accounting.resetWorkspace}>
+              <PiArrowCounterClockwise /> Reset demo
+            </button>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-base-100 flex h-dvh overflow-hidden">
+      <aside className="border-base-300 bg-base-200 hidden w-72 shrink-0 flex-col border-r lg:flex">
+        <div className="border-base-300 flex h-16 items-center gap-3 border-b px-5">
+          <span className="bg-neutral text-neutral-content grid size-10 place-items-center rounded-xl">
+            <PiCalculatorBold className="size-6" />
+          </span>
+          <div>
+            <p className="leading-none font-black">Open Accounting</p>
+            <p className="text-base-content/45 mt-1 text-xs">
+              local-first ledger
+            </p>
+          </div>
+        </div>
+        <nav className="flex-1 space-y-1 overflow-y-auto p-3">
+          {MODULES.map((module) => (
+            <button
+              key={module.id}
+              className={cx(
+                'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition',
+                activeModule === module.id
+                  ? 'bg-neutral text-neutral-content'
+                  : 'text-base-content/65 hover:bg-base-100 hover:text-base-content'
+              )}
+              onClick={() => setActiveModule(module.id)}>
+              <module.icon className="size-5" />
+              {module.label}
+              {module.id === 'approvals' ? (
+                <span className="badge badge-sm ml-auto">
+                  {
+                    data.documents.filter(
+                      (document) => document.status === 'pendingApproval'
+                    ).length
+                  }
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+      </aside>
+      <main className="flex min-w-0 flex-1 flex-col">
+        <header className="border-base-300 flex h-16 shrink-0 items-center gap-3 border-b px-4">
+          <button
+            className="btn btn-ghost btn-sm btn-square lg:hidden"
+            aria-label="Toggle navigation"
+            onClick={() => setMobileNavOpen((open) => !open)}>
+            <PiCaretLeft />
+          </button>
+          <div className="min-w-0">
+            <p className="truncate text-sm font-black">{data.company.name}</p>
+            <p className="text-base-content/45 font-mono text-xs">
+              {data.company.taxCode} · {data.company.accountingStandard}
+            </p>
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            <button
+              className="btn btn-ghost btn-sm btn-square"
+              aria-label="Toggle theme"
+              onClick={() => changeTheme(theme === 'light' ? 'dark' : 'light')}>
+              {theme === 'light' ? <PiMoon /> : <PiSun />}
+            </button>
+            {newButton}
+          </div>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+          <ModuleHeader
+            title={active.label}
+            description="Integer-đồng double-entry records with draft, approval and immutable approved states."
+            action={undefined}
+          />
+          {content}
+          {activeModule === 'tax' ||
+          activeModule === 'inventory' ||
+          activeModule === 'assets' ? (
+            <div className="mt-4">
+              <PlaceholderModule
+                title="Vertical slice in progress"
+                body="Master data is visible now; deeper operational document flows are planned after the cash and trial-balance slice."
+              />
+            </div>
+          ) : null}
+        </div>
+      </main>
+      {mobileNavOpen ? (
+        <div className="fixed inset-0 z-40 lg:hidden">
+          <button
+            className="absolute inset-0 bg-black/35"
+            aria-label="Close navigation"
+            onClick={() => setMobileNavOpen(false)}
+          />
+          <nav className="bg-base-100 border-base-300 relative h-full w-72 border-r p-3 shadow-2xl">
+            <div className="mb-3 flex items-center gap-3 px-2 py-2">
+              <span className="bg-neutral text-neutral-content grid size-9 place-items-center rounded-xl">
+                <PiCalculatorBold className="size-5" />
+              </span>
+              <span className="font-black">Open Accounting</span>
+            </div>
+            {MODULES.map((module) => (
+              <button
+                key={module.id}
+                className={cx(
+                  'flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold',
+                  activeModule === module.id
+                    ? 'bg-neutral text-neutral-content'
+                    : 'text-base-content/65 hover:bg-base-200'
+                )}
+                onClick={() => {
+                  setActiveModule(module.id);
+                  setMobileNavOpen(false);
+                }}>
+                <module.icon className="size-5" />
+                {module.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      ) : null}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="application/json"
+        className="hidden"
+        onChange={importFile}
+      />
+      {documentModalOpen ? (
+        <NewDocumentModal
+          data={data}
+          initialNumber={documentSeed.number}
+          initialDate={documentSeed.date}
+          onClose={() => setDocumentModalOpen(false)}
+          onCreate={accounting.createDocument}
+        />
+      ) : null}
+    </div>
+  );
+}

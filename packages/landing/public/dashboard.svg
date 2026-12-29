@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 820" role="img" aria-labelledby="title desc">
+  <title id="title">Open Accounting dashboard preview</title>
+  <desc id="desc">Finance cockpit with close readiness, cash metrics, exception queue and assistant review panel.</desc>
+  <rect width="1200" height="820" rx="30" fill="#f5f5f5"/>
+  <rect x="34" y="34" width="1132" height="752" rx="24" fill="#ffffff" stroke="#d4d4d4" stroke-width="2"/>
+  <rect x="34" y="34" width="210" height="752" rx="24" fill="#111111"/>
+  <rect x="66" y="68" width="42" height="42" rx="12" fill="#ffffff"/>
+  <path d="M200,20H56A20,20,0,0,0,36,40V216a20,20,0,0,0,20,20H200a20,20,0,0,0,20-20V40A20,20,0,0,0,200,20Zm-4,192H60V44H196ZM80,76A12,12,0,0,1,92,64h72a12,12,0,0,1,0,24H92A12,12,0,0,1,80,76Zm40,52a16,16,0,1,1-16-16A16,16,0,0,1,120,128Zm48,0a16,16,0,1,1-16-16A16,16,0,0,1,168,128Zm-48,48a16,16,0,1,1-16-16A16,16,0,0,1,120,176Zm48,0a16,16,0,1,1-16-16A16,16,0,0,1,168,176Z" fill="#111111" transform="translate(73 75) scale(0.109375)"/>
+  <text x="122" y="96" font-family="Inter,Arial" font-size="20" font-weight="800" fill="#fff">Accounting</text>
+  <g font-family="Inter,Arial" font-size="16" font-weight="700">
+    <rect x="58" y="140" width="162" height="42" rx="12" fill="#ffffff"/><text x="78" y="167" fill="#111111">Overview</text>
+    <text x="78" y="219" fill="#777777">Banking</text><text x="78" y="269" fill="#777777">Sales</text><text x="78" y="319" fill="#777777">Inventory</text><text x="78" y="369" fill="#777777">Tax</text><text x="78" y="419" fill="#777777">Reports</text>
+  </g>
+  <text x="282" y="86" font-family="Inter,Arial" font-size="13" font-weight="700" letter-spacing="3" fill="#666666">FINANCIAL COCKPIT</text>
+  <text x="282" y="124" font-family="Inter,Arial" font-size="34" font-weight="900" fill="#111111">December close</text>
+  <rect x="950" y="82" width="150" height="40" rx="20" fill="#e5e5e5"/><circle cx="974" cy="102" r="7" fill="#111111"/><text x="990" y="108" font-family="Inter,Arial" font-size="15" font-weight="800" fill="#111111">Balanced</text>
+  <g font-family="Inter,Arial">
+    <rect x="282" y="156" width="250" height="112" rx="18" fill="#fff" stroke="#d4d4d4" stroke-width="2"/><text x="308" y="190" font-size="14" fill="#666666">Revenue</text><text x="308" y="230" font-size="31" font-weight="900" fill="#111111">₫8.42B</text><text x="308" y="254" font-size="13" font-weight="700" fill="#111111">+18.2%</text>
+    <rect x="552" y="156" width="250" height="112" rx="18" fill="#fff" stroke="#d4d4d4" stroke-width="2"/><text x="578" y="190" font-size="14" fill="#666666">Receivables</text><text x="578" y="230" font-size="31" font-weight="900" fill="#111111">₫1.18B</text><text x="578" y="254" font-size="13" font-weight="700" fill="#d97706">32 overdue</text>
+    <rect x="822" y="156" width="278" height="112" rx="18" fill="#fff" stroke="#d4d4d4" stroke-width="2"/><text x="848" y="190" font-size="14" fill="#666666">Cash runway</text><text x="848" y="230" font-size="31" font-weight="900" fill="#111111">14.6 mo</text><text x="848" y="254" font-size="13" font-weight="700" fill="#111111">healthy</text>
+  </g>
+  <rect x="282" y="294" width="520" height="292" rx="20" fill="#fff" stroke="#d4d4d4" stroke-width="2"/>
+  <text x="312" y="338" font-family="Inter,Arial" font-size="20" font-weight="800" fill="#111111">Close readiness</text><text x="742" y="338" text-anchor="end" font-family="Inter,Arial" font-size="18" font-weight="900" fill="#111111">86%</text>
+  <g font-family="Inter,Arial" font-size="13" fill="#555555">
+    <text x="312" y="382">Bank reconciliation</text><text x="742" y="382" text-anchor="end">92%</text><rect x="312" y="394" width="430" height="10" rx="5" fill="#e5e5e5"/><rect x="312" y="394" width="396" height="10" rx="5" fill="#111111"/>
+    <text x="312" y="442">Invoice validation</text><text x="742" y="442" text-anchor="end">81%</text><rect x="312" y="454" width="430" height="10" rx="5" fill="#e5e5e5"/><rect x="312" y="454" width="348" height="10" rx="5" fill="#555555"/>
+    <text x="312" y="502">Inventory costing</text><text x="742" y="502" text-anchor="end">74%</text><rect x="312" y="514" width="430" height="10" rx="5" fill="#e5e5e5"/><rect x="312" y="514" width="318" height="10" rx="5" fill="#777777"/>
+  </g>
+  <rect x="830" y="294" width="270" height="292" rx="20" fill="#111111"/>
+  <text x="858" y="338" font-family="Inter,Arial" font-size="19" font-weight="800" fill="#ffffff">Assistant</text>
+  <text x="858" y="382" font-family="Inter,Arial" font-size="15" fill="#e5e5e5">3 supplier invoices are</text><text x="858" y="406" font-family="Inter,Arial" font-size="15" fill="#e5e5e5">ready to batch-post.</text><text x="858" y="440" font-family="Inter,Arial" font-size="15" fill="#e5e5e5">One tax rate needs</text><text x="858" y="464" font-family="Inter,Arial" font-size="15" fill="#e5e5e5">review.</text>
+  <rect x="858" y="510" width="184" height="42" rx="21" fill="#ffffff"/><text x="950" y="537" text-anchor="middle" font-family="Inter,Arial" font-size="15" font-weight="800" fill="#111111">Review draft</text>
+  <rect x="282" y="614" width="818" height="126" rx="20" fill="#fff" stroke="#d4d4d4" stroke-width="2"/>
+  <text x="312" y="654" font-family="Inter,Arial" font-size="20" font-weight="800" fill="#111111">Exception queue</text>
+  <g font-family="Inter,Arial" font-size="14" fill="#555555"><text x="312" y="692">Duplicate supplier invoice · INV-0382</text><text x="650" y="692">Missing approval evidence · PAY-117</text><text x="910" y="692" fill="#dc2626" font-weight="800">High</text></g>
+</svg>

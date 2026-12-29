@@ -13,7 +13,9 @@ pnpm build
 pnpm dev:desktop
 ```
 
-The first implemented slice covers double-entry validation, document approval,
-cash/banking lists, purchasing and sales lists, trial balance, income statement,
-inventory and fixed-asset master data, e-invoice status surfaces, offline review
-hints, and JSON import/export.
+The implemented slices cover double-entry validation, document approval, cash
+movement summaries, purchasing and sales invoices, integer VAT splitting, linked
+e-invoice lifecycle controls, stock movements on invoice approval,
+weighted-average inventory cost, trial balance, income statement, VAT summary,
+fixed-asset master data, document detail drill-down, offline review hints, and
+JSON import/export.

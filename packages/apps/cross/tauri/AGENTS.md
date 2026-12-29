@@ -12,9 +12,11 @@ Implemented first slice:
 - TT99/2025-inspired chart of accounts in `src/lib/accounts.ts`
 - integer-đồng double-entry document validation in `src/lib/accounting.ts`
 - draft → pending approval → approved/cancelled document workflow
-- cash/banking, purchasing and sales document lists
-- trial balance, income statement, cash and inventory positions
-- e-invoice, inventory, fixed asset, tax and offline review surfaces
+- cash movement summaries, purchasing and sales document workflows
+- invoice VAT splitting and linked e-invoice lifecycle transitions
+- stock-linked invoice approval with weighted-average cost and stock checks
+- trial balance, income statement, VAT, cash and inventory positions
+- document detail drill-down, fixed asset, tax and offline review surfaces
 - JSON export/import/reset persistence in browser/webview `localStorage`
 
 Later modules should follow `docs/10-implementation-plan.md` and remain vertical

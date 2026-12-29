@@ -4,17 +4,24 @@
 
 - Monorepo scaffold: workspace, turbo, hooks, CI, release pipeline
 - Tauri desktop shell around the static product app
-- Landing site scaffold, branding pipeline (₫ glyph, monochrome)
+- Landing site scaffold, branding pipeline (Phosphor calculator, monochrome)
+- TT99/2025-inspired chart of accounts and integer-đồng double-entry core
+- Document model with draft → approval → immutable posted lifecycle
+- Cash movement summary and trial balance report
+- Sales/purchase VAT splitting and linked e-invoice lifecycle controls
+- Inventory movements on invoice approval with weighted-average cost and stock
+  availability checks
+- Document detail drill-down and deterministic offline review hints
 
 ## Next
 
-1. `src/lib/accounts` + TT99/2025 default chart of accounts
-2. Document model with draft → approval → posted lifecycle
-3. Cash & banking module end-to-end (first vertical slice)
-4. Trial balance report — proving the double-entry core
-5. Sales + VAT, then purchasing; e-invoice states
-6. Inventory, fixed assets + depreciation, remaining reports
-7. AI-assisted review as an optional offline-tolerant layer
+1. Bank reconciliation and receipt/payment settlement against open invoices
+2. Fixed-asset depreciation posting schedules
+3. Receivable/payable aging and cash-flow reports
+4. Warehouse-aware inventory movements and stock adjustment documents
+5. E-invoice adjustment/cancellation documents linked back to source invoices
+6. Richer AI-assisted review as an optional offline-tolerant layer
+7. Native backend persistence once the local-first product model stabilizes
 
 ## Principles
 

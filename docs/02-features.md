@@ -15,8 +15,21 @@
 
 ## Current state
 
-Scaffold: monorepo, Tauri shell, landing site, branding, CI. Modules are
-implemented incrementally per `docs/10-implementation-plan.md`.
+Implemented local-first slices:
+
+- integer-đồng double-entry validation and immutable approved documents
+- draft → pending approval → approved/cancelled workflows
+- cash movement summaries, cash/bank positions and document detail drill-down
+- purchase and sales invoices with integer VAT splitting
+- linked e-invoice records with draft → issued/registered → adjusted/cancelled
+  lifecycle controls
+- stock-linked invoices that move inventory on approval, including
+  weighted-average purchase cost and sales stock checks
+- trial balance, income statement, VAT summary, inventory valuation and
+  fixed-asset register surfaces
+- deterministic offline review hints plus JSON import/export/reset
+
+Modules are implemented incrementally per `docs/10-implementation-plan.md`.
 
 ## Deliberately absent
 

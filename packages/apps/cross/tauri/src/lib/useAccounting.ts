@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import {
+  applyInventoryMovement,
   canTransition,
+  canTransitionEInvoice,
+  documentInvoiceAmounts,
   isWorkspaceData,
   makeId,
   validateDocument,
@@ -13,6 +16,7 @@ import type {
   AccountingDocument,
   DocumentInput,
   DocumentStatus,
+  Invoice,
   WorkspaceData,
 } from './types';
 
@@ -23,6 +27,7 @@ export interface AccountingState {
   data: WorkspaceData;
   createDocument: (input: DocumentInput) => string;
   transitionDocument: (documentId: string, next: DocumentStatus) => void;
+  transitionInvoice: (invoiceId: string, next: Invoice['state']) => void;
   exportWorkspace: () => string;
   importWorkspace: (json: string) => void;
   resetWorkspace: () => void;
@@ -36,6 +41,27 @@ function parseWorkspace(json: string): WorkspaceData {
     );
   }
   return value;
+}
+
+function invoiceForDocument(document: AccountingDocument): Invoice | null {
+  if (
+    (document.type !== 'purchaseInvoice' && document.type !== 'salesInvoice') ||
+    !document.partyId
+  ) {
+    return null;
+  }
+  const amounts = documentInvoiceAmounts(document);
+  return {
+    id: makeId('inv'),
+    documentId: document.id,
+    direction: document.type === 'salesInvoice' ? 'outbound' : 'inbound',
+    number: document.number,
+    partyId: document.partyId,
+    date: document.date,
+    netAmount: amounts.net,
+    vatAmount: amounts.vat,
+    state: 'draft',
+  };
 }
 
 export function useAccounting(): AccountingState {
@@ -80,10 +106,20 @@ export function useAccounting(): AccountingState {
   const createDocument = useCallback(
     (input: DocumentInput) => {
       const errors = validateDocument(
-        { entries: input.entries },
+        {
+          entries: input.entries,
+          itemSku: input.itemSku,
+          quantity: input.quantity,
+        },
         data.accounts
       );
       if (errors.length > 0) throw new Error(errors.join(' '));
+      if (
+        (input.type === 'purchaseInvoice' || input.type === 'salesInvoice') &&
+        !input.partyId
+      ) {
+        throw new Error('Invoice documents require a customer or supplier.');
+      }
       const now = new Date().toISOString();
       const document: AccountingDocument = {
         ...input,
@@ -95,9 +131,11 @@ export function useAccounting(): AccountingState {
             : 'notApplicable',
         createdAt: now,
       };
+      const invoice = invoiceForDocument(document);
       setData((current) => ({
         ...current,
         documents: [document, ...current.documents],
+        invoices: invoice ? [invoice, ...current.invoices] : current.invoices,
       }));
       return document.id;
     },
@@ -106,31 +144,79 @@ export function useAccounting(): AccountingState {
 
   const transitionDocument = useCallback(
     (documentId: string, next: DocumentStatus) => {
+      const document = data.documents.find(
+        (candidate) => candidate.id === documentId
+      );
+      if (!document) throw new Error('Document not found.');
+      if (!canTransition(document.status, next)) {
+        throw new Error(
+          `Cannot move ${document.number} from ${document.status} to ${next}.`
+        );
+      }
+      if (next === 'approved') {
+        const errors = validateDocument(document, data.accounts);
+        if (errors.length > 0) throw new Error(errors.join(' '));
+        applyInventoryMovement(data.items, document);
+      }
       setData((current) => ({
         ...current,
-        documents: current.documents.map((document) => {
-          if (document.id !== documentId) return document;
-          if (!canTransition(document.status, next)) {
-            throw new Error(
-              `Cannot move ${document.number} from ${document.status} to ${next}.`
-            );
-          }
-          if (next === 'approved') {
-            const errors = validateDocument(document, current.accounts);
-            if (errors.length > 0) throw new Error(errors.join(' '));
-          }
-          return {
-            ...document,
-            status: next,
-            approvedAt:
-              next === 'approved'
-                ? new Date().toISOString()
-                : document.approvedAt,
-          };
-        }),
+        items:
+          next === 'approved'
+            ? applyInventoryMovement(current.items, document)
+            : current.items,
+        documents: current.documents.map((candidate) =>
+          candidate.id === documentId
+            ? {
+                ...candidate,
+                status: next,
+                approvedAt:
+                  next === 'approved'
+                    ? new Date().toISOString()
+                    : candidate.approvedAt,
+              }
+            : candidate
+        ),
       }));
     },
-    []
+    [data.accounts, data.documents, data.items]
+  );
+
+  const transitionInvoice = useCallback(
+    (invoiceId: string, next: Invoice['state']) => {
+      const invoice = data.invoices.find(
+        (candidate) => candidate.id === invoiceId
+      );
+      if (!invoice) throw new Error('Invoice not found.');
+      if (!canTransitionEInvoice(invoice.state, next)) {
+        throw new Error(
+          `Cannot move invoice ${invoice.number} from ${invoice.state} to ${next}.`
+        );
+      }
+      const sourceDocument = data.documents.find(
+        (document) => document.id === invoice.documentId
+      );
+      if (
+        next === 'issued' &&
+        sourceDocument &&
+        sourceDocument.status !== 'approved'
+      ) {
+        throw new Error(
+          `Approve ${sourceDocument.number} before issuing or registering its invoice.`
+        );
+      }
+      setData((current) => ({
+        ...current,
+        invoices: current.invoices.map((candidate) =>
+          candidate.id === invoiceId ? { ...candidate, state: next } : candidate
+        ),
+        documents: current.documents.map((document) =>
+          document.id === invoice.documentId
+            ? { ...document, eInvoiceState: next }
+            : document
+        ),
+      }));
+    },
+    [data.documents, data.invoices]
   );
 
   const exportWorkspace = useCallback(
@@ -152,6 +238,7 @@ export function useAccounting(): AccountingState {
     data,
     createDocument,
     transitionDocument,
+    transitionInvoice,
     exportWorkspace,
     importWorkspace,
     resetWorkspace,

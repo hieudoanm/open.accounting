@@ -47,6 +47,8 @@ export interface AccountingDocument {
   description: string;
   status: DocumentStatus;
   eInvoiceState: EInvoiceState;
+  itemSku?: string;
+  quantity?: number;
   entries: Entry[];
   createdAt: string;
   approvedAt?: string;
@@ -54,6 +56,7 @@ export interface AccountingDocument {
 
 export interface Invoice {
   id: string;
+  documentId?: string;
   direction: 'inbound' | 'outbound';
   number: string;
   partyId: string;
@@ -105,5 +108,7 @@ export interface DocumentInput {
   date: string;
   partyId?: string;
   description: string;
+  itemSku?: string;
+  quantity?: number;
   entries: Entry[];
 }

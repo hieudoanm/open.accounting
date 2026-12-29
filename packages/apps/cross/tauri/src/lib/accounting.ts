@@ -2,7 +2,9 @@ import type {
   Account,
   AccountingDocument,
   DocumentStatus,
+  EInvoiceState,
   Entry,
+  Item,
   WorkspaceData,
 } from './types';
 
@@ -11,6 +13,20 @@ export interface TrialBalanceRow {
   debit: number;
   credit: number;
   balance: number;
+}
+
+export interface TaxSummary {
+  outputVat: number;
+  inputVat: number;
+  vatPayable: number;
+  netOutput: number;
+  netInput: number;
+}
+
+export interface CashMovement {
+  receipts: number;
+  payments: number;
+  net: number;
 }
 
 export interface IncomeStatement {
@@ -43,7 +59,7 @@ export function entriesBalance(entries: Entry[]): boolean {
 }
 
 export function validateDocument(
-  document: Pick<AccountingDocument, 'entries'>,
+  document: Pick<AccountingDocument, 'entries' | 'itemSku' | 'quantity'>,
   accounts: Account[]
 ): string[] {
   const errors: string[] = [];
@@ -65,6 +81,11 @@ export function validateDocument(
       errors.push('An entry cannot contain both debit and credit amounts.');
     if (entry.debit === 0 && entry.credit === 0)
       errors.push('Every entry needs a debit or credit amount.');
+  }
+  if (document.itemSku) {
+    if (!Number.isInteger(document.quantity) || (document.quantity ?? 0) <= 0) {
+      errors.push('Inventory documents need a positive integer quantity.');
+    }
   }
   return [...new Set(errors)];
 }
@@ -148,6 +169,106 @@ export function monthlyDepreciation(
 ): number {
   if (usefulLifeMonths <= 0) return 0;
   return Math.floor(cost / usefulLifeMonths);
+}
+
+export function applyInventoryMovement(
+  items: Item[],
+  document: AccountingDocument
+): Item[] {
+  if (!document.itemSku) return items;
+  const quantity = document.quantity ?? 0;
+  const item = items.find((candidate) => candidate.sku === document.itemSku);
+  if (!item) throw new Error(`Unknown inventory item ${document.itemSku}.`);
+  if (!Number.isInteger(quantity) || quantity <= 0) {
+    throw new Error('Inventory movement quantity must be a positive integer.');
+  }
+  if (document.type === 'salesInvoice') {
+    if (item.onHand < quantity) {
+      throw new Error(
+        `${item.sku} has only ${item.onHand} ${item.unit}(s) on hand.`
+      );
+    }
+    return items.map((candidate) =>
+      candidate.sku === item.sku
+        ? { ...candidate, onHand: candidate.onHand - quantity }
+        : candidate
+    );
+  }
+  if (document.type === 'purchaseInvoice') {
+    const amounts = documentInvoiceAmounts(document);
+    const nextOnHand = item.onHand + quantity;
+    const nextUnitCost = Math.round(
+      (item.onHand * item.unitCost + amounts.net) / nextOnHand
+    );
+    return items.map((candidate) =>
+      candidate.sku === item.sku
+        ? { ...candidate, onHand: nextOnHand, unitCost: nextUnitCost }
+        : candidate
+    );
+  }
+  throw new Error('Inventory movements require a purchase or sales invoice.');
+}
+
+export function documentInvoiceAmounts(
+  document: Pick<AccountingDocument, 'type' | 'entries'>
+): { net: number; vat: number } {
+  const totals = sumEntries(document.entries);
+  const outputVat = document.entries
+    .filter((entry) => entry.accountCode === '3331')
+    .reduce((total, entry) => total + entry.credit - entry.debit, 0);
+  const inputVat = document.entries
+    .filter((entry) => entry.accountCode === '33311')
+    .reduce((total, entry) => total + entry.debit - entry.credit, 0);
+  if (document.type === 'salesInvoice') {
+    const revenue = document.entries
+      .filter((entry) => entry.accountCode === '511')
+      .reduce((total, entry) => total + entry.credit - entry.debit, 0);
+    return { net: revenue, vat: outputVat };
+  }
+  if (document.type === 'purchaseInvoice')
+    return { net: totals.debit - inputVat, vat: inputVat };
+  return { net: totals.debit, vat: 0 };
+}
+
+export function taxSummary(data: WorkspaceData): TaxSummary {
+  return approvedDocuments(data).reduce<TaxSummary>(
+    (summary, document) => {
+      const amounts = documentInvoiceAmounts(document);
+      if (document.type === 'salesInvoice') {
+        summary.outputVat += amounts.vat;
+        summary.netOutput += amounts.net;
+      }
+      if (document.type === 'purchaseInvoice') {
+        summary.inputVat += amounts.vat;
+        summary.netInput += amounts.net;
+      }
+      summary.vatPayable = summary.outputVat - summary.inputVat;
+      return summary;
+    },
+    { outputVat: 0, inputVat: 0, vatPayable: 0, netOutput: 0, netInput: 0 }
+  );
+}
+
+export function cashMovement(data: WorkspaceData): CashMovement {
+  const movement = approvedDocuments(data).reduce(
+    (summary, document) => {
+      const amount = sumEntries(document.entries).debit;
+      if (document.type === 'receipt') summary.receipts += amount;
+      if (document.type === 'payment') summary.payments += amount;
+      return summary;
+    },
+    { receipts: 0, payments: 0 }
+  );
+  return { ...movement, net: movement.receipts - movement.payments };
+}
+
+export function canTransitionEInvoice(
+  status: EInvoiceState,
+  next: EInvoiceState
+): boolean {
+  if (status === 'draft') return next === 'issued' || next === 'cancelled';
+  if (status === 'issued') return next === 'adjusted' || next === 'cancelled';
+  return false;
 }
 
 export function canTransition(

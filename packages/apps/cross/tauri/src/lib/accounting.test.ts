@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  applyInventoryMovement,
   approvedDocuments,
   canTransition,
+  canTransitionEInvoice,
   cashPosition,
+  cashMovement,
+  documentInvoiceAmounts,
   entriesBalance,
   formatVnd,
   incomeStatement,
@@ -11,6 +15,7 @@ import {
   isWorkspaceData,
   monthlyDepreciation,
   reviewWorkspace,
+  taxSummary,
   trialBalance,
   trialBalanceTotals,
   validateDocument,
@@ -44,6 +49,15 @@ describe('double-entry validation', () => {
     expect(errors.join(' ')).toContain('negative');
     expect(errors.join(' ')).toContain('both debit and credit');
     expect(errors.join(' ')).toContain('needs a debit or credit');
+  });
+
+  it('requires positive integer quantities for inventory movements', () => {
+    expect(
+      validateDocument(
+        { entries: balanced, itemSku: 'SKU-001', quantity: 0 },
+        TT99_ACCOUNTS
+      ).join(' ')
+    ).toContain('positive integer quantity');
   });
 
   it('requires at least two lines', () => {
@@ -95,11 +109,91 @@ describe('reports', () => {
   });
 });
 
+describe('operational summaries', () => {
+  const workspace = createSeedWorkspace();
+
+  it('derives invoice net and VAT amounts from posting lines', () => {
+    const sales = workspace.documents.find(
+      (document) => document.id === 'doc-sale-1'
+    );
+    const purchase = workspace.documents.find(
+      (document) => document.id === 'doc-purchase-1'
+    );
+    expect(sales ? documentInvoiceAmounts(sales) : null).toEqual({
+      net: 800_000_000,
+      vat: 80_000_000,
+    });
+    expect(purchase ? documentInvoiceAmounts(purchase) : null).toEqual({
+      net: 420_000_000,
+      vat: 42_000_000,
+    });
+  });
+
+  it('summarizes VAT from approved documents only', () => {
+    expect(taxSummary(workspace)).toEqual({
+      outputVat: 80_000_000,
+      inputVat: 0,
+      vatPayable: 80_000_000,
+      netOutput: 800_000_000,
+      netInput: 0,
+    });
+  });
+
+  it('summarizes approved cash movement', () => {
+    expect(cashMovement(workspace)).toEqual({
+      receipts: 2_000_000_000,
+      payments: 0,
+      net: 2_000_000_000,
+    });
+  });
+
+  it('applies purchase movements with weighted-average cost', () => {
+    const purchase = workspace.documents.find(
+      (document) => document.id === 'doc-purchase-1'
+    );
+    expect(purchase).toBeDefined();
+    const moved = applyInventoryMovement(workspace.items, {
+      ...purchase!,
+      itemSku: 'SKU-001',
+      quantity: 10,
+    });
+    const item = moved.find((candidate) => candidate.sku === 'SKU-001');
+    expect(item?.onHand).toBe(830);
+    expect(item?.unitCost).toBe(
+      Math.round((820 * 145_000 + 420_000_000) / 830)
+    );
+  });
+
+  it('applies sales movements and rejects insufficient stock', () => {
+    const sale = workspace.documents.find(
+      (document) => document.id === 'doc-sale-1'
+    );
+    expect(sale).toBeDefined();
+    const moved = applyInventoryMovement(workspace.items, {
+      ...sale!,
+      itemSku: 'SKU-001',
+      quantity: 20,
+    });
+    expect(moved.find((item) => item.sku === 'SKU-001')?.onHand).toBe(800);
+    expect(() =>
+      applyInventoryMovement(workspace.items, {
+        ...sale!,
+        itemSku: 'SKU-001',
+        quantity: 10_000,
+      })
+    ).toThrow('only 820');
+  });
+});
+
 describe('workflow and review', () => {
   it('controls document transitions', () => {
     expect(canTransition('draft', 'pendingApproval')).toBe(true);
     expect(canTransition('pendingApproval', 'approved')).toBe(true);
     expect(canTransition('approved', 'cancelled')).toBe(false);
+    expect(canTransitionEInvoice('draft', 'issued')).toBe(true);
+    expect(canTransitionEInvoice('issued', 'adjusted')).toBe(true);
+    expect(canTransitionEInvoice('cancelled', 'issued')).toBe(false);
+    expect(canTransitionEInvoice('notApplicable', 'issued')).toBe(false);
   });
 
   it('produces offline review hints', () => {

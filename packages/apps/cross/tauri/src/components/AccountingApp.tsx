@@ -12,6 +12,7 @@ import {
   PiCheckCircle,
   PiClipboardText,
   PiDownloadSimple,
+  PiEye,
   PiFilePlus,
   PiFiles,
   PiGauge,
@@ -26,21 +27,26 @@ import {
 } from 'react-icons/pi';
 
 import {
+  cashMovement,
   cashPosition,
+  documentInvoiceAmounts,
   formatVnd,
   incomeStatement,
   inventoryValue,
   monthlyDepreciation,
   reviewWorkspace,
   sumEntries,
+  taxSummary,
   trialBalance,
   trialBalanceTotals,
+  validateDocument,
 } from '@/lib/accounting';
 import { useAccounting } from '@/lib/useAccounting';
 import type {
   AccountingDocument,
   DocumentStatus,
   DocumentType,
+  Invoice,
   WorkspaceData,
 } from '@/lib/types';
 
@@ -72,6 +78,14 @@ const MODULES: Array<{ id: ModuleId; label: string; icon: typeof PiGauge }> = [
   { id: 'assistant', label: 'AI review', icon: PiRobot },
   { id: 'settings', label: 'Settings', icon: PiArrowCounterClockwise },
 ];
+
+const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
+  receipt: 'Receipt',
+  payment: 'Payment',
+  purchaseInvoice: 'Purchase invoice',
+  salesInvoice: 'Sales invoice',
+  journal: 'Manual journal',
+};
 
 function cx(...classes: Array<string | false | undefined>): string {
   return classes.filter(Boolean).join(' ');
@@ -165,6 +179,10 @@ function MetricCard({
 }
 
 function documentTotal(document: AccountingDocument): number {
+  if (document.type === 'purchaseInvoice' || document.type === 'salesInvoice') {
+    const amounts = documentInvoiceAmounts(document);
+    return amounts.net + amounts.vat;
+  }
   return sumEntries(document.entries).debit;
 }
 
@@ -182,14 +200,40 @@ function actionLabel(
   return null;
 }
 
+function invoiceActions(invoice: Invoice): Array<{
+  next: Invoice['state'];
+  label: string;
+  className: string;
+}> {
+  if (invoice.state === 'draft') {
+    return [
+      {
+        next: 'issued',
+        label: invoice.direction === 'outbound' ? 'Issue' : 'Register',
+        className: 'btn-primary',
+      },
+      { next: 'cancelled', label: 'Cancel', className: 'btn-ghost text-error' },
+    ];
+  }
+  if (invoice.state === 'issued') {
+    return [
+      { next: 'adjusted', label: 'Adjust', className: 'btn-outline' },
+      { next: 'cancelled', label: 'Cancel', className: 'btn-ghost text-error' },
+    ];
+  }
+  return [];
+}
+
 function DocumentsTable({
   data,
   documents,
   onTransition,
+  onView,
 }: {
   data: WorkspaceData;
   documents: AccountingDocument[];
   onTransition: (id: string, next: DocumentStatus) => void;
+  onView: (id: string) => void;
 }) {
   if (documents.length === 0) {
     return (
@@ -230,6 +274,12 @@ function DocumentsTable({
                 </td>
                 <td>
                   <div className="flex justify-end gap-1">
+                    <button
+                      className="btn btn-xs btn-ghost btn-square"
+                      aria-label={`View ${document.number}`}
+                      onClick={() => onView(document.id)}>
+                      <PiEye />
+                    </button>
                     {action ? (
                       <button
                         className="btn btn-xs btn-primary"
@@ -263,6 +313,145 @@ function DocumentsTable({
   );
 }
 
+function DocumentDetailModal({
+  data,
+  document,
+  onClose,
+}: {
+  data: WorkspaceData;
+  document: AccountingDocument;
+  onClose: () => void;
+}) {
+  const totals = sumEntries(document.entries);
+  const errors = validateDocument(document, data.accounts);
+  const invoice = data.invoices.find(
+    (candidate) => candidate.documentId === document.id
+  );
+  return (
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/45 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true">
+      <button
+        className="fixed inset-0 cursor-default"
+        aria-label="Close document details"
+        onClick={onClose}
+      />
+      <div className="card bg-base-100 relative mx-auto mt-10 max-w-4xl shadow-2xl">
+        <div className="card-body">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-base-content/45 text-xs font-bold tracking-[0.18em] uppercase">
+                {DOCUMENT_TYPE_LABELS[document.type]}
+              </p>
+              <h2 className="mt-1 font-mono text-2xl font-black">
+                {document.number}
+              </h2>
+              <p className="text-base-content/55 mt-1 text-sm">
+                {document.date} · {partyName(data, document.partyId)}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <StatusBadge status={document.status} />
+              <span className="badge badge-outline">
+                {document.eInvoiceState}
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-circle btn-ghost"
+                aria-label="Close details"
+                onClick={onClose}>
+                ✕
+              </button>
+            </div>
+          </div>
+          <p className="mt-4 text-sm font-semibold">{document.description}</p>
+          {errors.length > 0 ? (
+            <div className="alert alert-error mt-4 text-sm">
+              {errors.join(' ')}
+            </div>
+          ) : null}
+          <div className="border-base-300 mt-5 overflow-x-auto rounded-2xl border">
+            <table className="table-sm table">
+              <thead>
+                <tr>
+                  <th>Account</th>
+                  <th>Memo</th>
+                  <th className="text-right">Debit</th>
+                  <th className="text-right">Credit</th>
+                </tr>
+              </thead>
+              <tbody>
+                {document.entries.map((entry) => {
+                  const account = data.accounts.find(
+                    (candidate) => candidate.code === entry.accountCode
+                  );
+                  return (
+                    <tr key={entry.id}>
+                      <td>
+                        <span className="font-mono font-bold">
+                          {entry.accountCode}
+                        </span>
+                        <span className="text-base-content/50 ml-2">
+                          {account?.name ?? 'Unknown account'}
+                        </span>
+                      </td>
+                      <td className="max-w-xs truncate">{entry.memo}</td>
+                      <td className="text-right font-mono">
+                        {entry.debit ? formatVnd(entry.debit) : '—'}
+                      </td>
+                      <td className="text-right font-mono">
+                        {entry.credit ? formatVnd(entry.credit) : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot>
+                <tr className="font-bold">
+                  <td colSpan={2}>Total</td>
+                  <td className="text-right font-mono">
+                    {formatVnd(totals.debit)}
+                  </td>
+                  <td className="text-right font-mono">
+                    {formatVnd(totals.credit)}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <div className="mt-5 grid gap-3 text-sm md:grid-cols-3">
+            <div className="bg-base-200 rounded-2xl p-4">
+              <p className="text-base-content/45 text-xs font-bold uppercase">
+                Created
+              </p>
+              <p className="mt-1 font-mono">
+                {document.createdAt.slice(0, 10)}
+              </p>
+            </div>
+            <div className="bg-base-200 rounded-2xl p-4">
+              <p className="text-base-content/45 text-xs font-bold uppercase">
+                Approved
+              </p>
+              <p className="mt-1 font-mono">
+                {document.approvedAt?.slice(0, 10) ?? '—'}
+              </p>
+            </div>
+            <div className="bg-base-200 rounded-2xl p-4">
+              <p className="text-base-content/45 text-xs font-bold uppercase">
+                Linked e-invoice
+              </p>
+              <p className="mt-1 font-mono">
+                {invoice ? `${invoice.number} · ${invoice.state}` : '—'}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function NewDocumentModal({
   data,
   initialNumber,
@@ -280,6 +469,8 @@ function NewDocumentModal({
     date: string;
     partyId?: string;
     description: string;
+    itemSku?: string;
+    quantity?: number;
     entries: Array<{
       id: string;
       accountCode: string;
@@ -296,6 +487,8 @@ function NewDocumentModal({
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [vatRate, setVatRate] = useState(10);
+  const [itemSku, setItemSku] = useState('');
+  const [quantity, setQuantity] = useState('1');
   const [error, setError] = useState('');
 
   const defaults: Record<DocumentType, [string, string]> = {
@@ -321,8 +514,48 @@ function NewDocumentModal({
     }
     try {
       const invoiceType = type === 'purchaseInvoice' || type === 'salesInvoice';
+      if (invoiceType && !partyId) {
+        setError('Invoice documents require a customer or supplier.');
+        return;
+      }
       const net = invoiceType ? Math.round(value / (1 + vatRate / 100)) : value;
       const vat = invoiceType ? value - net : 0;
+      const movementQuantity = Number.parseInt(quantity, 10);
+      if (
+        itemSku &&
+        (!Number.isInteger(movementQuantity) || movementQuantity <= 0)
+      ) {
+        setError('Enter a positive integer inventory quantity.');
+        return;
+      }
+      const selectedItem = data.items.find((item) => item.sku === itemSku);
+      if (itemSku && !selectedItem) {
+        setError('Choose a valid inventory item.');
+        return;
+      }
+      const costOfGoods =
+        type === 'salesInvoice' && selectedItem && itemSku
+          ? selectedItem.unitCost * movementQuantity
+          : 0;
+      const inventoryCostEntries =
+        costOfGoods > 0
+          ? [
+              {
+                id: 'line-cogs',
+                accountCode: '632',
+                debit: costOfGoods,
+                credit: 0,
+                memo: `Cost of ${movementQuantity} × ${selectedItem?.sku}`,
+              },
+              {
+                id: 'line-inventory-out',
+                accountCode: '156',
+                debit: 0,
+                credit: costOfGoods,
+                memo: 'Inventory issue cost',
+              },
+            ]
+          : [];
       const entries = invoiceType
         ? type === 'salesInvoice'
           ? [
@@ -347,6 +580,7 @@ function NewDocumentModal({
                 credit: vat,
                 memo: 'Output VAT',
               },
+              ...inventoryCostEntries,
             ]
           : [
               {
@@ -393,7 +627,12 @@ function NewDocumentModal({
         date,
         partyId: partyId || undefined,
         description,
-        entries,
+        itemSku: invoiceType && itemSku ? itemSku : undefined,
+        quantity:
+          invoiceType && itemSku && movementQuantity > 0
+            ? movementQuantity
+            : undefined,
+        entries: entries.filter((entry) => entry.debit + entry.credit > 0),
       });
       onClose();
     } catch (cause) {
@@ -432,7 +671,7 @@ function NewDocumentModal({
             <label className="form-control">
               <span className="label-text mb-1 font-semibold">Type</span>
               <select
-                className="select select-bordered"
+                className="select select-bordered w-full"
                 value={type}
                 onChange={(event) => {
                   const next = event.target.value as DocumentType;
@@ -450,7 +689,7 @@ function NewDocumentModal({
             <label className="form-control">
               <span className="label-text mb-1 font-semibold">Number</span>
               <input
-                className="input input-bordered font-mono"
+                className="input input-bordered w-full font-mono"
                 value={number}
                 onChange={(event) => setNumber(event.target.value)}
                 required
@@ -459,7 +698,7 @@ function NewDocumentModal({
             <label className="form-control">
               <span className="label-text mb-1 font-semibold">Date</span>
               <input
-                className="input input-bordered font-mono"
+                className="input input-bordered w-full font-mono"
                 type="date"
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
@@ -469,7 +708,7 @@ function NewDocumentModal({
             <label className="form-control">
               <span className="label-text mb-1 font-semibold">Party</span>
               <select
-                className="select select-bordered"
+                className="select select-bordered w-full"
                 value={partyId}
                 onChange={(event) => setPartyId(event.target.value)}>
                 <option value="">No party</option>
@@ -483,7 +722,7 @@ function NewDocumentModal({
             <label className="form-control md:col-span-2">
               <span className="label-text mb-1 font-semibold">Description</span>
               <input
-                className="input input-bordered"
+                className="input input-bordered w-full"
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
                 required
@@ -494,7 +733,7 @@ function NewDocumentModal({
                 Debit account
               </span>
               <select
-                className="select select-bordered font-mono"
+                className="select select-bordered w-full font-mono"
                 value={debitAccount}
                 onChange={(event) => setDebitAccount(event.target.value)}>
                 {data.accounts.map((account) => (
@@ -509,7 +748,7 @@ function NewDocumentModal({
                 Credit account
               </span>
               <select
-                className="select select-bordered font-mono"
+                className="select select-bordered w-full font-mono"
                 value={creditAccount}
                 onChange={(event) => setCreditAccount(event.target.value)}>
                 {data.accounts.map((account) => (
@@ -519,34 +758,75 @@ function NewDocumentModal({
                 ))}
               </select>
             </label>
-            <label className="form-control md:col-span-2">
-              <span className="label-text mb-1 font-semibold">VAT rate</span>
-              <select
-                className="select select-bordered font-mono"
-                value={vatRate}
-                onChange={(event) => setVatRate(Number(event.target.value))}>
-                <option value={0}>0%</option>
-                <option value={5}>5%</option>
-                <option value={8}>8%</option>
-                <option value={10}>10%</option>
-              </select>
-            </label>
+            {type === 'purchaseInvoice' || type === 'salesInvoice' ? (
+              <label className="form-control md:col-span-2">
+                <span className="label-text mb-1 font-semibold">VAT rate</span>
+                <select
+                  className="select select-bordered w-full font-mono"
+                  value={vatRate}
+                  onChange={(event) => setVatRate(Number(event.target.value))}>
+                  <option value={0}>0%</option>
+                  <option value={5}>5%</option>
+                  <option value={8}>8%</option>
+                  <option value={10}>10%</option>
+                </select>
+              </label>
+            ) : null}
+            {type === 'purchaseInvoice' || type === 'salesInvoice' ? (
+              <>
+                <label className="form-control">
+                  <span className="label-text mb-1 font-semibold">
+                    Inventory item
+                  </span>
+                  <select
+                    className="select select-bordered w-full"
+                    value={itemSku}
+                    onChange={(event) => setItemSku(event.target.value)}>
+                    <option value="">No stock movement</option>
+                    {data.items.map((item) => (
+                      <option key={item.sku} value={item.sku}>
+                        {item.sku} · {item.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="form-control">
+                  <span className="label-text mb-1 font-semibold">
+                    Quantity
+                  </span>
+                  <input
+                    className="input input-bordered w-full font-mono"
+                    inputMode="numeric"
+                    value={quantity}
+                    onChange={(event) => setQuantity(event.target.value)}
+                    disabled={!itemSku}
+                  />
+                  <span className="label-text-alt text-base-content/45 mt-1">
+                    Purchases use weighted-average cost; sales check available
+                    stock at approval.
+                  </span>
+                </label>
+              </>
+            ) : null}
             <label className="form-control md:col-span-2">
               <span className="label-text mb-1 font-semibold">
-                Gross amount (integer đồng)
+                {type === 'purchaseInvoice' || type === 'salesInvoice'
+                  ? 'Gross amount (integer đồng)'
+                  : 'Amount (integer đồng)'}
               </span>
               <input
-                className="input input-bordered font-mono"
+                className="input input-bordered w-full font-mono"
                 inputMode="numeric"
                 value={amount}
                 onChange={(event) => setAmount(event.target.value)}
                 placeholder="1000000"
                 required
               />
-              <span className="label-text-alt text-base-content/45 mt-1">
-                Purchase and sales invoices split this gross amount into net and
-                integer VAT lines.
-              </span>
+              {type === 'purchaseInvoice' || type === 'salesInvoice' ? (
+                <span className="label-text-alt text-base-content/45 mt-1">
+                  This gross amount is split into net and integer VAT lines.
+                </span>
+              ) : null}
             </label>
           </div>
           {error ? (
@@ -742,6 +1022,9 @@ export default function AccountingApp() {
   const accounting = useAccounting();
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
   const [documentModalOpen, setDocumentModalOpen] = useState(false);
+  const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(
+    null
+  );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [documentSeed, setDocumentSeed] = useState({
     number: 'DOC-0001',
@@ -815,6 +1098,19 @@ export default function AccountingApp() {
     }
   };
 
+  const transitionInvoiceState = (
+    invoiceId: string,
+    next: Invoice['state']
+  ) => {
+    try {
+      accounting.transitionInvoice(invoiceId, next);
+    } catch (cause) {
+      window.alert(
+        cause instanceof Error ? cause.message : 'Invoice transition failed.'
+      );
+    }
+  };
+
   const openDocumentModal = () => {
     const now = new Date();
     setDocumentSeed({
@@ -826,6 +1122,9 @@ export default function AccountingApp() {
 
   const active =
     MODULES.find((module) => module.id === activeModule) ?? MODULES[0];
+  const selectedDocument = data.documents.find(
+    (document) => document.id === selectedDocumentId
+  );
   const newButton = (
     <button className="btn btn-primary btn-sm" onClick={openDocumentModal}>
       <PiFilePlus /> New document
@@ -834,20 +1133,44 @@ export default function AccountingApp() {
 
   let content: ReactNode;
   if (activeModule === 'dashboard') content = <Dashboard data={data} />;
-  else if (activeModule === 'cash')
+  else if (activeModule === 'cash') {
+    const movement = cashMovement(data);
     content = (
-      <DocumentsTable
-        data={data}
-        documents={documentsByType(['receipt', 'payment'])}
-        onTransition={transition}
-      />
+      <>
+        <div className="grid gap-4 md:grid-cols-3">
+          <MetricCard
+            label="Approved receipts"
+            value={formatVnd(movement.receipts)}
+            detail="Money entering cash or bank accounts"
+          />
+          <MetricCard
+            label="Approved payments"
+            value={formatVnd(movement.payments)}
+            detail="Money leaving cash or bank accounts"
+          />
+          <MetricCard
+            label="Net movement"
+            value={formatVnd(movement.net)}
+            detail="Receipts minus payments"
+          />
+        </div>
+        <div className="mt-4">
+          <DocumentsTable
+            data={data}
+            documents={documentsByType(['receipt', 'payment'])}
+            onTransition={transition}
+            onView={setSelectedDocumentId}
+          />
+        </div>
+      </>
     );
-  else if (activeModule === 'purchasing')
+  } else if (activeModule === 'purchasing')
     content = (
       <DocumentsTable
         data={data}
         documents={documentsByType(['purchaseInvoice'])}
         onTransition={transition}
+        onView={setSelectedDocumentId}
       />
     );
   else if (activeModule === 'sales')
@@ -856,6 +1179,7 @@ export default function AccountingApp() {
         data={data}
         documents={documentsByType(['salesInvoice'])}
         onTransition={transition}
+        onView={setSelectedDocumentId}
       />
     );
   else if (activeModule === 'approvals')
@@ -866,44 +1190,91 @@ export default function AccountingApp() {
           (document) => document.status === 'pendingApproval'
         )}
         onTransition={transition}
+        onView={setSelectedDocumentId}
       />
     );
   else if (activeModule === 'reports') content = <Reports data={data} />;
   else if (activeModule === 'invoices') {
     content = (
       <Card>
-        <div className="overflow-x-auto">
-          <table className="table-sm table">
-            <thead>
-              <tr>
-                <th>Number</th>
-                <th>Direction</th>
-                <th>Party</th>
-                <th className="text-right">Net</th>
-                <th className="text-right">VAT</th>
-                <th>State</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.invoices.map((invoice) => (
-                <tr key={invoice.id}>
-                  <td className="font-mono font-bold">{invoice.number}</td>
-                  <td>{invoice.direction}</td>
-                  <td>{partyName(data, invoice.partyId)}</td>
-                  <td className="text-right font-mono">
-                    {formatVnd(invoice.netAmount)}
-                  </td>
-                  <td className="text-right font-mono">
-                    {formatVnd(invoice.vatAmount)}
-                  </td>
-                  <td>
-                    <span className="badge badge-outline">{invoice.state}</span>
-                  </td>
+        {data.invoices.length === 0 ? (
+          <EmptyState
+            title="No e-invoices"
+            body="Create a purchase or sales invoice document to start the e-invoice lifecycle."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table-sm table whitespace-nowrap">
+              <thead>
+                <tr>
+                  <th>Number</th>
+                  <th>Direction</th>
+                  <th>Source document</th>
+                  <th>Party</th>
+                  <th className="text-right">Net</th>
+                  <th className="text-right">VAT</th>
+                  <th className="text-right">Gross</th>
+                  <th>State</th>
+                  <th className="text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {data.invoices.map((invoice) => {
+                  const sourceDocument = data.documents.find(
+                    (document) => document.id === invoice.documentId
+                  );
+                  return (
+                    <tr key={invoice.id}>
+                      <td className="font-mono font-bold">{invoice.number}</td>
+                      <td>{invoice.direction}</td>
+                      <td>
+                        {sourceDocument ? (
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-xs font-bold">
+                              {sourceDocument.number}
+                            </span>
+                            <StatusBadge status={sourceDocument.status} />
+                          </div>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td>{partyName(data, invoice.partyId)}</td>
+                      <td className="text-right font-mono">
+                        {formatVnd(invoice.netAmount)}
+                      </td>
+                      <td className="text-right font-mono">
+                        {formatVnd(invoice.vatAmount)}
+                      </td>
+                      <td className="text-right font-mono font-bold">
+                        {formatVnd(invoice.netAmount + invoice.vatAmount)}
+                      </td>
+                      <td>
+                        <span className="badge badge-outline">
+                          {invoice.state}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="flex justify-end gap-1">
+                          {invoiceActions(invoice).map((action) => (
+                            <button
+                              key={action.next}
+                              className={cx('btn btn-xs', action.className)}
+                              onClick={() =>
+                                transitionInvoiceState(invoice.id, action.next)
+                              }>
+                              {action.label}
+                            </button>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     );
   } else if (activeModule === 'inventory') {
@@ -947,25 +1318,40 @@ export default function AccountingApp() {
       </Card>
     );
   } else if (activeModule === 'tax') {
-    const income = incomeStatement(data);
+    const tax = taxSummary(data);
     content = (
-      <div className="grid gap-4 md:grid-cols-3">
-        <MetricCard
-          label="Output VAT"
-          value={formatVnd(income.outputVat)}
-          detail="Approved sales documents"
-        />
-        <MetricCard
-          label="Input VAT draft"
-          value={formatVnd(42_000_000)}
-          detail="Pending purchase invoice"
-        />
-        <MetricCard
-          label="Accounting standard"
-          value={data.company.accountingStandard}
-          detail="Vietnamese-first chart mapping"
-        />
-      </div>
+      <>
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <MetricCard
+            label="Output VAT"
+            value={formatVnd(tax.outputVat)}
+            detail={`Net sales ${formatVnd(tax.netOutput)}`}
+          />
+          <MetricCard
+            label="Input VAT"
+            value={formatVnd(tax.inputVat)}
+            detail={`Net purchases ${formatVnd(tax.netInput)}`}
+          />
+          <MetricCard
+            label="VAT payable"
+            value={formatVnd(tax.vatPayable)}
+            detail="Output VAT minus deductible input VAT"
+          />
+          <MetricCard
+            label="Standard"
+            value={data.company.accountingStandard}
+            detail="Vietnamese-first chart mapping"
+          />
+        </div>
+        <Card className="mt-4">
+          <h2 className="text-lg font-black">VAT control notes</h2>
+          <p className="text-base-content/55 mt-2 text-sm">
+            Only approved documents enter the VAT position. Draft and pending
+            invoices remain visible in operations but do not affect the tax
+            summary until approval.
+          </p>
+        </Card>
+      </>
     );
   } else if (activeModule === 'assets') {
     content = (
@@ -1145,9 +1531,7 @@ export default function AccountingApp() {
             action={undefined}
           />
           {content}
-          {activeModule === 'tax' ||
-          activeModule === 'inventory' ||
-          activeModule === 'assets' ? (
+          {activeModule === 'inventory' || activeModule === 'assets' ? (
             <div className="mt-4">
               <PlaceholderModule
                 title="Vertical slice in progress"
@@ -1198,6 +1582,13 @@ export default function AccountingApp() {
         className="hidden"
         onChange={importFile}
       />
+      {selectedDocument ? (
+        <DocumentDetailModal
+          data={data}
+          document={selectedDocument}
+          onClose={() => setSelectedDocumentId(null)}
+        />
+      ) : null}
       {documentModalOpen ? (
         <NewDocumentModal
           data={data}

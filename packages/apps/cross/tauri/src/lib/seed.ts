@@ -171,6 +171,7 @@ export function createSeedWorkspace(): WorkspaceData {
     invoices: [
       {
         id: 'inv-out-1',
+        documentId: 'doc-sale-1',
         direction: 'outbound',
         number: 'EINV-000881',
         partyId: 'customer-1',
@@ -181,6 +182,7 @@ export function createSeedWorkspace(): WorkspaceData {
       },
       {
         id: 'inv-in-1',
+        documentId: 'doc-purchase-1',
         direction: 'inbound',
         number: 'SUP-1182',
         partyId: 'supplier-1',

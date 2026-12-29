@@ -19,3 +19,13 @@ e-invoice lifecycle controls, stock movements on invoice approval,
 weighted-average inventory cost, trial balance, income statement, VAT summary,
 fixed-asset master data, document detail drill-down, offline review hints, and
 JSON import/export.
+
+## Screenshots
+
+| Light overview                                                       | Dark overview                                                      |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| ![Overview in light mode](screenshots/desktop/01-overview-light.png) | ![Overview in dark mode](screenshots/desktop/02-overview-dark.png) |
+
+| E-invoices                                           | Reports                                        | Document detail                                                |
+| ---------------------------------------------------- | ---------------------------------------------- | -------------------------------------------------------------- |
+| ![E-invoices](screenshots/desktop/06-e-invoices.png) | ![Reports](screenshots/desktop/11-reports.png) | ![Document detail](screenshots/desktop/14-document-detail.png) |

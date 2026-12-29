@@ -1,51 +1,25 @@
 /**
  * E2E screenshot capture — renders the static export (out/) in headless
- * Chromium and saves one 16:9 PNG per page into ../screenshots/.
+ * Chromium and saves responsive light/dark PNGs into ../screenshots/.
  *
  * The production build lives under the `/open.accounting` basePath, so this script
  * serves `out/` with that prefix stripped — same URLs GitHub Pages uses.
  *
  * Usage: pnpm e2e:screenshots   (run `pnpm build` first if out/ is stale)
- * Requires: playwright or @playwright/test in devDependencies
- *           (or PLAYWRIGHT_PKG=/abs/path/to/playwright).
  */
 
 import { createServer } from 'node:http';
-import { mkdir, readFile, rm, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
+import { chromium } from 'playwright';
 
-const require = createRequire(import.meta.url);
-let chromium;
-for (const spec of [
-  'playwright',
-  '@playwright/test',
-  process.env.PLAYWRIGHT_PKG,
-].filter(Boolean)) {
-  try {
-    ({ chromium } = require(spec));
-    break;
-  } catch {
-    // try next candidate
-  }
-}
-if (!chromium) {
-  console.error(
-    'playwright not found — run `pnpm add -D playwright` in packages/landing'
-  );
-  process.exit(1);
-}
-
-const ROOT = fileURLToPath(new URL('..', import.meta.url)); // packages/landing/
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const OUT_DIR = join(ROOT, 'out');
 const SHOTS_DIR = join(ROOT, 'screenshots');
-const LIGHT_THEME = 'open-accounting-light';
 const BASE_PATH = '/open.accounting';
-
-const PAGES = [{ path: '/', name: 'home' }];
-
-const VIEWPORT = { width: 1600, height: 900 }; // 16:9
+const LIGHT_THEME = 'open-accounting-light';
+const DARK_THEME = 'open-accounting-dark';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -65,16 +39,19 @@ const MIME = {
 };
 
 async function resolveFile(urlPath) {
-  // Strip the production basePath, then map to out/.
-  let p = decodeURIComponent(urlPath);
-  if (p.startsWith(BASE_PATH)) p = p.slice(BASE_PATH.length) || '/';
-  let file = normalize(join(OUT_DIR, p));
+  let path = decodeURIComponent(urlPath);
+  if (path.startsWith(BASE_PATH)) path = path.slice(BASE_PATH.length) || '/';
+  let file = normalize(join(OUT_DIR, path));
   if (!file.startsWith(OUT_DIR)) return null;
-  const s = await stat(file).catch(() => null);
-  if (s?.isDirectory()) {
-    const idx = join(file, 'index.html');
-    file = (await stat(idx).catch(() => null))?.isFile() ? idx : `${file}.html`;
-  } else if (!extname(file)) file += '.html';
+  const fileStat = await stat(file).catch(() => null);
+  if (fileStat?.isDirectory()) {
+    const index = join(file, 'index.html');
+    file = (await stat(index).catch(() => null))?.isFile()
+      ? index
+      : `${file}.html`;
+  } else if (!extname(file)) {
+    file += '.html';
+  }
   return (await stat(file).catch(() => null))?.isFile() ? file : null;
 }
 
@@ -99,29 +76,54 @@ const server = await serve();
 const port = server.address().port;
 const base = `http://127.0.0.1:${port}${BASE_PATH}`;
 
-try {
-  await rm(SHOTS_DIR, { recursive: true, force: true });
-  await mkdir(SHOTS_DIR, { recursive: true });
+async function capture(page, directory, name) {
+  await mkdir(join(SHOTS_DIR, directory), { recursive: true });
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(SHOTS_DIR, directory, name) });
+  console.log(`saved screenshots/${directory}/${name}`);
+}
 
+async function captureSections(page, directory, theme, themeName) {
+  await page.evaluate(
+    (value) => document.documentElement.setAttribute('data-theme', value),
+    theme
+  );
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await capture(page, directory, `00-home-${themeName}.png`);
+  for (const [index, section] of [
+    'features',
+    'security',
+    'how-it-works',
+    'install',
+  ].entries()) {
+    await page.locator(`#${section}`).scrollIntoViewIfNeeded();
+    await capture(
+      page,
+      directory,
+      `${String(index + 1).padStart(2, '0')}-${section}-${themeName}.png`
+    );
+  }
+}
+
+try {
   const browser = await chromium.launch();
   const page = await browser.newPage({
-    viewport: VIEWPORT,
+    viewport: { width: 1600, height: 900 },
     deviceScaleFactor: 2,
   });
+  const response = await page.goto(`${base}/`, { waitUntil: 'networkidle' });
+  if (!response?.ok())
+    throw new Error(`landing export → HTTP ${response?.status()}`);
 
-  for (const [i, { path, name }] of PAGES.entries()) {
-    const url = `${base}${path}`;
-    const resp = await page.goto(url, { waitUntil: 'networkidle' });
-    if (!resp || !resp.ok()) throw new Error(`${url} → HTTP ${resp?.status()}`);
-    await page.evaluate(
-      (t) => document.documentElement.setAttribute('data-theme', t),
-      LIGHT_THEME
-    );
-    await page.waitForTimeout(400); // fonts/animations settle
-    const file = `${String(i).padStart(2, '0')}-${name}.png`;
-    await page.screenshot({ path: join(SHOTS_DIR, file) });
-    console.log(`saved screenshots/${file} (${url})`);
-  }
+  await captureSections(page, 'desktop', LIGHT_THEME, 'light');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await captureSections(page, 'desktop', DARK_THEME, 'dark');
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await captureSections(page, 'mobile', LIGHT_THEME, 'light');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await captureSections(page, 'mobile', DARK_THEME, 'dark');
 
   await browser.close();
 } finally {

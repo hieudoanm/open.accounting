@@ -1,10 +1,119 @@
+import { createServer } from 'node:http';
+import { mkdir, readFile, stat } from 'node:fs/promises';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
-const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
-await page.goto('http://localhost:3300', { waitUntil: 'networkidle' });
-await page.screenshot({
-  path: 'screenshots/desktop/01-light.png',
-  fullPage: true,
-});
-await browser.close();
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
+const OUT_DIR = join(ROOT, 'out');
+const SHOTS_DIR = join(ROOT, 'screenshots', 'desktop');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+async function resolveFile(urlPath) {
+  let file = normalize(join(OUT_DIR, decodeURIComponent(urlPath)));
+  if (!file.startsWith(OUT_DIR)) return null;
+  const fileStat = await stat(file).catch(() => null);
+  if (fileStat?.isDirectory()) {
+    const index = join(file, 'index.html');
+    file = (await stat(index).catch(() => null))?.isFile()
+      ? index
+      : `${file}.html`;
+  } else if (!extname(file)) {
+    file += '.html';
+  }
+  return (await stat(file).catch(() => null))?.isFile() ? file : null;
+}
+
+function serve() {
+  return new Promise((resolve) => {
+    const server = createServer(async (req, res) => {
+      const file = await resolveFile(new URL(req.url, 'http://x').pathname);
+      if (!file) {
+        res.writeHead(404).end('not found');
+        return;
+      }
+      res.writeHead(200, {
+        'content-type': MIME[extname(file)] ?? 'application/octet-stream',
+      });
+      res.end(await readFile(file));
+    });
+    server.listen(0, '127.0.0.1', () => resolve(server));
+  });
+}
+
+const server = await serve();
+const port = server.address().port;
+const base = `http://127.0.0.1:${port}`;
+
+try {
+  await mkdir(SHOTS_DIR, { recursive: true });
+  const browser = await chromium.launch();
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    deviceScaleFactor: 1,
+  });
+  await context.addInitScript(() => window.localStorage.clear());
+  const page = await context.newPage();
+  const save = async (name) => {
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: join(SHOTS_DIR, name) });
+    console.log(`saved screenshots/desktop/${name}`);
+  };
+  const openModule = async (label) => {
+    await page.locator('aside button', { hasText: label }).click();
+    await page.waitForTimeout(150);
+  };
+
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.getByRole('button', { name: 'New document' }).waitFor();
+  await save('01-overview-light.png');
+
+  await page.getByRole('button', { name: 'Toggle theme' }).click();
+  await save('02-overview-dark.png');
+  await page.getByRole('button', { name: 'Toggle theme' }).click();
+
+  const modules = [
+    ['Cash & banking', '03-cash-banking.png'],
+    ['Purchasing', '04-purchasing.png'],
+    ['Sales', '05-sales.png'],
+    ['E-invoices', '06-e-invoices.png'],
+    ['Inventory', '07-inventory.png'],
+    ['Tax', '08-tax.png'],
+    ['Fixed assets', '09-fixed-assets.png'],
+    ['Approvals', '10-approvals.png'],
+    ['Reports', '11-reports.png'],
+    ['AI review', '12-ai-review.png'],
+    ['Settings', '13-settings.png'],
+  ];
+  for (const [label, file] of modules) {
+    await openModule(label);
+    await save(file);
+  }
+
+  await openModule('Sales');
+  await page.getByRole('button', { name: /View SI-0001/ }).click();
+  await save('14-document-detail.png');
+  await page.getByRole('button', { name: 'Close details' }).click();
+
+  await page.getByRole('button', { name: 'New document' }).click();
+  await save('15-new-document.png');
+  await page.getByLabel('Type').selectOption('salesInvoice');
+  await save('16-new-sales-invoice.png');
+
+  await browser.close();
+} finally {
+  server.close();
+}

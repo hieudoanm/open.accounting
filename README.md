@@ -11,6 +11,53 @@ The repository is a pnpm/Turborepo monorepo.
 - `packages/apps/cross/tauri` — Next.js static-export product app embedded in a
   Tauri v2 desktop shell.
 
+## Screenshots
+
+### Accounting app
+
+<table>
+  <tr>
+    <td width="50%">
+      <img src="packages/apps/cross/tauri/screenshots/desktop/01-overview-light.png" alt="Open Accounting overview in light mode" />
+    </td>
+    <td width="50%">
+      <img src="packages/apps/cross/tauri/screenshots/desktop/02-overview-dark.png" alt="Open Accounting overview in dark mode" />
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/06-e-invoices.png" alt="Electronic invoice lifecycle" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/07-inventory.png" alt="Inventory register" />
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/11-reports.png" alt="Trial balance and income statement reports" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/14-document-detail.png" alt="Accounting document detail drill-down" />
+    </td>
+  </tr>
+</table>
+
+### Landing site
+
+<table>
+  <tr>
+    <td width="38%">
+      <img src="packages/landing/screenshots/desktop/00-home-light.png" alt="Open Accounting landing page in light mode" />
+    </td>
+    <td width="38%">
+      <img src="packages/landing/screenshots/desktop/00-home-dark.png" alt="Open Accounting landing page in dark mode" />
+    </td>
+    <td width="24%">
+      <img src="packages/landing/screenshots/mobile/00-home-light.png" alt="Open Accounting landing page on mobile" />
+    </td>
+  </tr>
+</table>
+
 ## Commands
 
 ```bash

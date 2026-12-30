@@ -20,17 +20,21 @@
   updates
 - Bank statement line capture, exact signed-amount matching, auto-match
   suggestions, ignore/unmatch controls and unmatched cash movement review
+- Bank-statement CSV import with atomic validation plus normalized-reference and
+  wider-date-window reconciliation suggestions
 - Warehouse-aware invoice stock movements and validated increase/decrease
   inventory adjustment documents
+- Warehouse transfer documents with distinct source/target validation,
+  inventory-only postings and reorder-point purchase suggestions
 - Document detail drill-down and deterministic offline review hints
+- Application-shaped loading skeletons, helpful empty states, inline error
+  banners and route error boundaries
 
 ## Next
 
 1. E-invoice adjustment/cancellation documents linked back to source invoices
-2. Bank-statement file import and richer reconciliation tolerances
-3. Warehouse transfer documents and reorder-point purchase suggestions
-4. Richer AI-assisted review as an optional offline-tolerant layer
-5. Native backend persistence once the local-first product model stabilizes
+2. Richer AI-assisted review as an optional offline-tolerant layer
+3. Native backend persistence once the local-first product model stabilizes
 
 ## Principles
 

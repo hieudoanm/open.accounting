@@ -7,6 +7,7 @@ import type {
   Entry,
   FixedAsset,
   Invoice,
+  Item,
   Warehouse,
   WarehouseStock,
   WorkspaceData,
@@ -196,6 +197,23 @@ export function inventoryValue(data: WorkspaceData): number {
   );
 }
 
+export interface ReorderSuggestion {
+  item: Item;
+  shortfall: number;
+  suggestedQuantity: number;
+}
+
+export function reorderSuggestions(data: WorkspaceData): ReorderSuggestion[] {
+  return data.items
+    .filter((item) => item.onHand < item.reorderPoint)
+    .map((item) => ({
+      item,
+      shortfall: item.reorderPoint - item.onHand,
+      suggestedQuantity: item.reorderPoint - item.onHand,
+    }))
+    .sort((a, b) => b.shortfall - a.shortfall);
+}
+
 export function monthlyDepreciation(
   cost: number,
   usefulLifeMonths: number
@@ -304,6 +322,40 @@ export function applyInventoryMovement(
     (candidate) => candidate.id === warehouseId
   );
   if (!warehouse) throw new Error('Inventory movements require a warehouse.');
+  if (document.type === 'inventoryTransfer') {
+    const targetWarehouse = data.warehouses.find(
+      (candidate) => candidate.id === document.transferWarehouseId
+    );
+    if (!targetWarehouse) {
+      throw new Error('Inventory transfers require a target warehouse.');
+    }
+    if (targetWarehouse.id === warehouse.id) {
+      throw new Error('Inventory transfer warehouses must be different.');
+    }
+    const sourceOnHand = warehouseStockQuantity(data, item.sku, warehouse.id);
+    if (sourceOnHand < quantity) {
+      throw new Error(
+        `${item.sku} has only ${sourceOnHand} ${item.unit}(s) on hand at ${warehouse.name}.`
+      );
+    }
+    const targetOnHand = warehouseStockQuantity(
+      data,
+      item.sku,
+      targetWarehouse.id
+    );
+    const warehouseStocks = upsertWarehouseStock(
+      upsertWarehouseStock(
+        data.warehouseStocks,
+        warehouse.id,
+        item.sku,
+        sourceOnHand - quantity
+      ),
+      targetWarehouse.id,
+      item.sku,
+      targetOnHand + quantity
+    );
+    return { items: data.items, warehouseStocks };
+  }
   const direction =
     document.type === 'purchaseInvoice'
       ? 'increase'
@@ -314,7 +366,7 @@ export function applyInventoryMovement(
           : undefined;
   if (!direction) {
     throw new Error(
-      'Inventory movements require a purchase invoice, sales invoice or inventory adjustment.'
+      'Inventory movements require a purchase invoice, sales invoice, inventory adjustment or inventory transfer.'
     );
   }
   const warehouseOnHand = warehouseStockQuantity(data, item.sku, warehouse.id);
@@ -416,6 +468,79 @@ export function validateInventoryAdjustment(
     warehouseStockQuantity(data, item.sku, warehouse.id) < quantity
   ) {
     errors.push(`${item.sku} does not have enough stock at ${warehouse.name}.`);
+  }
+  return [...new Set(errors)];
+}
+
+export function validateInventoryTransfer(
+  data: WorkspaceData,
+  document: Pick<
+    AccountingDocument,
+    | 'type'
+    | 'entries'
+    | 'itemSku'
+    | 'quantity'
+    | 'warehouseId'
+    | 'transferWarehouseId'
+  >
+): string[] {
+  if (document.type !== 'inventoryTransfer') return [];
+  const errors: string[] = [];
+  const item = data.items.find(
+    (candidate) => candidate.sku === document.itemSku
+  );
+  if (!item) errors.push('Inventory transfers require a valid item.');
+  const sourceWarehouse = data.warehouses.find(
+    (candidate) => candidate.id === document.warehouseId
+  );
+  const targetWarehouse = data.warehouses.find(
+    (candidate) => candidate.id === document.transferWarehouseId
+  );
+  if (!sourceWarehouse)
+    errors.push('Inventory transfers require a source warehouse.');
+  if (!targetWarehouse)
+    errors.push('Inventory transfers require a target warehouse.');
+  if (
+    sourceWarehouse &&
+    targetWarehouse &&
+    sourceWarehouse.id === targetWarehouse.id
+  ) {
+    errors.push('Inventory transfer warehouses must be different.');
+  }
+  if (!Number.isInteger(document.quantity) || (document.quantity ?? 0) <= 0) {
+    errors.push('Inventory transfers need a positive integer quantity.');
+  }
+  if (!item || !sourceWarehouse || !targetWarehouse) {
+    return [...new Set(errors)];
+  }
+  const quantity = document.quantity ?? 0;
+  const expected = quantity * item.unitCost;
+  const nonInventoryEntry = document.entries.some(
+    (entry) => entry.accountCode !== '156'
+  );
+  const inventoryDebit = document.entries
+    .filter((entry) => entry.accountCode === '156')
+    .reduce((total, entry) => total + entry.debit, 0);
+  const inventoryCredit = document.entries
+    .filter((entry) => entry.accountCode === '156')
+    .reduce((total, entry) => total + entry.credit, 0);
+  if (nonInventoryEntry) {
+    errors.push(
+      'Inventory transfers can only contain inventory (156) postings.'
+    );
+  }
+  if (inventoryDebit !== expected || inventoryCredit !== expected) {
+    errors.push(
+      `Inventory transfers must debit and credit inventory (156) at ${formatVnd(expected)}.`
+    );
+  }
+  if (sumEntries(document.entries).debit !== expected) {
+    errors.push('Inventory transfers cannot contain extra posting amounts.');
+  }
+  if (warehouseStockQuantity(data, item.sku, sourceWarehouse.id) < quantity) {
+    errors.push(
+      `${item.sku} does not have enough stock at ${sourceWarehouse.name}.`
+    );
   }
   return [...new Set(errors)];
 }
@@ -563,15 +688,129 @@ function dateDistanceDays(left: string, right: string): number {
   return Math.abs(Math.floor((end - start) / 86_400_000));
 }
 
+export type BankStatementLineInput = Pick<
+  BankStatementLine,
+  'date' | 'reference' | 'description' | 'amount'
+>;
+
+function parseCsvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+  const pushField = () => {
+    row.push(field.trim());
+    field = '';
+  };
+  const pushRow = () => {
+    pushField();
+    if (row.some((value) => value.length > 0)) rows.push(row);
+    row = [];
+  };
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    if (inQuotes) {
+      if (character === '"') {
+        if (text[index + 1] === '"') {
+          field += '"';
+          index += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += character;
+      }
+      continue;
+    }
+    if (character === '"' && field.trim().length === 0) {
+      inQuotes = true;
+      field = '';
+    } else if (character === ',') {
+      pushField();
+    } else if (character === '\n' || character === '\r') {
+      if (character === '\r' && text[index + 1] === '\n') index += 1;
+      pushRow();
+    } else {
+      field += character;
+    }
+  }
+  if (field.length > 0 || row.length > 0) pushRow();
+  return rows;
+}
+
+export function parseBankStatementCsv(text: string): {
+  lines: BankStatementLineInput[];
+  errors: string[];
+} {
+  const rows = parseCsvRows(text);
+  const errors: string[] = [];
+  if (rows.length === 0) {
+    return { lines: [], errors: ['The CSV file is empty.'] };
+  }
+  const headers = rows[0].map((header) =>
+    header
+      .replace(/^\uFEFF/, '')
+      .trim()
+      .toLowerCase()
+      .replace(/[\s_-]+/g, '')
+  );
+  const column = (name: string) => headers.indexOf(name);
+  const indexes = {
+    date: column('date'),
+    reference: column('reference'),
+    description: column('description'),
+    amount: column('amount'),
+  };
+  const missing = Object.entries(indexes)
+    .filter(([, index]) => index < 0)
+    .map(([name]) => name);
+  if (missing.length > 0) {
+    return {
+      lines: [],
+      errors: [
+        `The CSV header must include date, reference, description and amount columns; missing ${missing.join(', ')}.`,
+      ],
+    };
+  }
+  if (rows.length === 1) {
+    return {
+      lines: [],
+      errors: ['The CSV file does not contain any statement lines.'],
+    };
+  }
+  const lines: BankStatementLineInput[] = [];
+  rows.slice(1).forEach((row, rowIndex) => {
+    const lineNumber = rowIndex + 2;
+    if (row.length !== headers.length) {
+      errors.push(
+        `CSV row ${lineNumber} has ${row.length} column(s); expected ${headers.length}.`
+      );
+    }
+    const value = (index: number) => row[index]?.trim() ?? '';
+    const amountText = value(indexes.amount).replace(/[\s_]/g, '');
+    const amount = /^[-+]?\d+$/.test(amountText)
+      ? Number.parseInt(amountText, 10)
+      : Number.NaN;
+    lines.push({
+      date: value(indexes.date),
+      reference: value(indexes.reference),
+      description: value(indexes.description),
+      amount,
+    });
+  });
+  return { lines, errors };
+}
+
 export function validateBankStatementLineInput(
   data: WorkspaceData,
-  input: Pick<
-    BankStatementLine,
-    'date' | 'reference' | 'description' | 'amount'
-  >
+  input: BankStatementLineInput
 ): string[] {
   const errors: string[] = [];
-  if (!input.date) errors.push('Bank statement lines require a date.');
+  if (!input.date) {
+    errors.push('Bank statement lines require a date.');
+  } else if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
+    errors.push('Bank statement dates must use YYYY-MM-DD format.');
+  }
   if (!input.reference.trim())
     errors.push('Bank statement lines require a reference.');
   if (!input.description.trim())
@@ -581,11 +820,37 @@ export function validateBankStatementLineInput(
   }
   if (
     data.bankStatementLines.some(
-      (line) => line.reference === input.reference.trim()
+      (line) =>
+        line.reference.trim().toLowerCase() ===
+        input.reference.trim().toLowerCase()
     )
   ) {
     errors.push(`Statement reference ${input.reference} already exists.`);
   }
+  return [...new Set(errors)];
+}
+
+export function validateBankStatementLineBatch(
+  data: WorkspaceData,
+  inputs: BankStatementLineInput[]
+): string[] {
+  const errors: string[] = [];
+  const seenReferences = new Set<string>();
+  inputs.forEach((input, index) => {
+    const row = index + 2;
+    const referenceKey = input.reference.trim().toLowerCase();
+    if (referenceKey) {
+      if (seenReferences.has(referenceKey)) {
+        errors.push(
+          `CSV row ${row}: statement reference ${input.reference} is duplicated in the file.`
+        );
+      }
+      seenReferences.add(referenceKey);
+    }
+    for (const error of validateBankStatementLineInput(data, input)) {
+      errors.push(`CSV row ${row}: ${error}`);
+    }
+  });
   return [...new Set(errors)];
 }
 
@@ -606,12 +871,16 @@ function bankStatementMatchScore(
   document: AccountingDocument
 ): number {
   if (!bankStatementLineMatchesDocument(line, document)) return -1;
+  const normalize = (value: string) =>
+    value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const documentNumber = normalize(document.number);
   const referenceHit =
-    line.reference.includes(document.number) ||
-    line.description.includes(document.number);
+    documentNumber.length > 0 &&
+    (normalize(line.reference).includes(documentNumber) ||
+      normalize(line.description).includes(documentNumber));
   const distance = dateDistanceDays(line.date, document.date);
-  if (!referenceHit && distance > 7) return -1;
-  return (referenceHit ? 100 : 0) + Math.max(0, 20 - distance);
+  if (!referenceHit && distance > 30) return -1;
+  return (referenceHit ? 100 : 0) + Math.max(0, 30 - distance);
 }
 
 export function bankStatementMatchSuggestions(

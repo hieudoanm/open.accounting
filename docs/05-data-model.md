@@ -8,11 +8,11 @@ schema key for future migrations.
 - **Account** — TT99/2025 chart of accounts entry: code, name, category (asset,
   liability, equity, revenue, expense), normal balance side
 - **Document** — a business document (receipt, payment, purchase invoice, sales
-  invoice, inventory adjustment, manual journal) with status (draft, pending
-  approval, approved, cancelled) and e-invoice lifecycle state where applicable;
-  receipts and payments can reference the invoice they settle; depreciation
-  journals can reference their fixed asset; stock-moving documents can reference
-  their warehouse
+  invoice, inventory adjustment, inventory transfer, manual journal) with status
+  (draft, pending approval, approved, cancelled) and e-invoice lifecycle state
+  where applicable; receipts and payments can reference the invoice they settle;
+  depreciation journals can reference their fixed asset; stock-moving documents
+  can reference their warehouse; transfers also reference a target warehouse
 - **Invoice** — a linked inbound/outbound e-invoice record carrying net and VAT
   amounts, lifecycle state and optional source-document reference
 - **Entry** — double-entry posting lines: account, debit/credit amounts in
@@ -42,6 +42,11 @@ schema key for future migrations.
   availability in the selected warehouse, not only aggregate item stock
 - Inventory adjustments require an item, warehouse, direction and exact integer
   posting value derived from quantity times weighted-average unit cost
+- Inventory transfers require distinct source and target warehouses, sufficient
+  source stock and equal inventory (156) debit/credit postings at quantity times
+  weighted-average unit cost; approval moves warehouse quantities without
+  changing aggregate item stock
 - A bank statement line can match at most one approved cash document, and a cash
   document can match at most one statement line; matches require the same signed
-  integer cash amount
+  integer cash amount. Statement CSV imports use date, reference, description
+  and signed integer amount columns, and invalid files are rejected atomically

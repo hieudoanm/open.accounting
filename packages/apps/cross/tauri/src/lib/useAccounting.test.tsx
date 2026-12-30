@@ -532,6 +532,138 @@ describe('useAccounting workspace operations', () => {
     ).toBe('unmatched');
   });
 
+  it('creates and approves warehouse transfer documents', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    let documentId = '';
+    act(() => {
+      documentId = result.current.createDocument({
+        type: 'inventoryTransfer',
+        number: 'IT-TEST-1',
+        date: '2026-12-29',
+        description: 'Transfer rice to north warehouse',
+        itemSku: 'SKU-001',
+        quantity: 3,
+        warehouseId: 'warehouse-main',
+        transferWarehouseId: 'warehouse-north',
+        entries: [
+          {
+            id: 'transfer-in',
+            accountCode: '156',
+            debit: 435_000,
+            credit: 0,
+            memo: 'Inventory transfer in',
+          },
+          {
+            id: 'transfer-out',
+            accountCode: '156',
+            debit: 0,
+            credit: 435_000,
+            memo: 'Inventory transfer out',
+          },
+        ],
+      });
+    });
+    act(() => {
+      result.current.transitionDocument(documentId, 'pendingApproval');
+    });
+    act(() => {
+      result.current.transitionDocument(documentId, 'approved');
+    });
+
+    expect(
+      result.current.data.items.find((item) => item.sku === 'SKU-001')?.onHand
+    ).toBe(820);
+    expect(
+      result.current.data.warehouseStocks.find(
+        (stock) =>
+          stock.itemSku === 'SKU-001' && stock.warehouseId === 'warehouse-main'
+      )?.onHand
+    ).toBe(797);
+    expect(
+      result.current.data.warehouseStocks.find(
+        (stock) =>
+          stock.itemSku === 'SKU-001' && stock.warehouseId === 'warehouse-north'
+      )?.onHand
+    ).toBe(23);
+  });
+
+  it('rejects transfers with duplicate source and target warehouses', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    expect(() =>
+      result.current.createDocument({
+        type: 'inventoryTransfer',
+        number: 'IT-TEST-BAD',
+        date: '2026-12-29',
+        description: 'Invalid same-warehouse transfer',
+        itemSku: 'SKU-001',
+        quantity: 1,
+        warehouseId: 'warehouse-main',
+        transferWarehouseId: 'warehouse-main',
+        entries: [
+          {
+            id: 'transfer-in',
+            accountCode: '156',
+            debit: 145_000,
+            credit: 0,
+            memo: 'Inventory transfer in',
+          },
+          {
+            id: 'transfer-out',
+            accountCode: '156',
+            debit: 0,
+            credit: 145_000,
+            memo: 'Inventory transfer out',
+          },
+        ],
+      })
+    ).toThrow('must be different');
+  });
+
+  it('imports bank statement CSV files atomically and rejects duplicates', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const csv =
+      'date,reference,description,amount\n' +
+      '2026-12-29,BANK-CSV-HOOK-1,Customer transfer,1000000\n' +
+      '2026-12-30,BANK-CSV-HOOK-2,Bank fee,-500000\n';
+
+    let imported = 0;
+    act(() => {
+      imported = result.current.importBankStatementLines(csv);
+    });
+    expect(imported).toBe(2);
+    expect(
+      result.current.data.bankStatementLines.filter((line) =>
+        line.reference.startsWith('BANK-CSV-HOOK')
+      )
+    ).toHaveLength(2);
+    expect(() => result.current.importBankStatementLines(csv)).toThrow(
+      'already exists'
+    );
+    expect(
+      result.current.data.bankStatementLines.filter((line) =>
+        line.reference.startsWith('BANK-CSV-HOOK')
+      )
+    ).toHaveLength(2);
+  });
+
+  it('surfaces unreadable stored workspaces as a recoverable error state', async () => {
+    window.localStorage.setItem('open-accounting.workspace.v1', '{bad json');
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    expect(result.current.workspaceError).toContain('unreadable');
+    expect(result.current.data.company.name).toContain('Demo');
+    act(() => {
+      result.current.clearWorkspaceError();
+    });
+    expect(result.current.workspaceError).toBeNull();
+  });
+
   it('migrates imported legacy workspaces with inventory and bank defaults', async () => {
     const { result } = renderHook(() => useAccounting());
     await waitFor(() => expect(result.current.hydrated).toBe(true));

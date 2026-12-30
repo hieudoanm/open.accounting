@@ -24,17 +24,21 @@ import {
   monthlyDepreciation,
   netBookValue,
   normalizeWorkspaceData,
+  parseBankStatementCsv,
+  reorderSuggestions,
   reviewWorkspace,
   sumEntries,
   unmatchedCashMovementDocuments,
   taxSummary,
   trialBalance,
   trialBalanceTotals,
+  validateBankStatementLineBatch,
   validateBankStatementLineInput,
   validateBankStatementMatch,
   validateDocument,
   validateDepreciationDocument,
   validateInventoryAdjustment,
+  validateInventoryTransfer,
   validateInvoiceSettlement,
   warehouseStockQuantity,
 } from './accounting';
@@ -807,6 +811,204 @@ describe('workflow and review', () => {
         entries: [],
       }).join(' ')
     ).toContain('already fully depreciated');
+  });
+});
+
+describe('warehouse transfer documents', () => {
+  it('validates and applies transfers between warehouses without changing aggregate stock', () => {
+    const workspace = createSeedWorkspace();
+    const transfer = workspace.documents.find(
+      (document) => document.id === 'doc-transfer-1'
+    );
+    expect(transfer).toBeDefined();
+    expect(validateInventoryTransfer(workspace, transfer!)).toEqual([]);
+    const before = workspace.items.find((item) => item.sku === 'SKU-003');
+    const moved = applyInventoryMovement(workspace, transfer!);
+    const movedWorkspace = { ...workspace, ...moved };
+    expect(
+      warehouseStockQuantity(movedWorkspace, 'SKU-003', 'warehouse-main')
+    ).toBe(350);
+    expect(
+      warehouseStockQuantity(movedWorkspace, 'SKU-003', 'warehouse-north')
+    ).toBe(190);
+    expect(moved.items.find((item) => item.sku === 'SKU-003')?.onHand).toBe(
+      before?.onHand
+    );
+  });
+
+  it('rejects same-warehouse, invalid-posting and insufficient-stock transfers', () => {
+    const workspace = createSeedWorkspace();
+    const transfer = workspace.documents.find(
+      (document) => document.id === 'doc-transfer-1'
+    );
+    expect(
+      validateInventoryTransfer(workspace, {
+        ...transfer!,
+        transferWarehouseId: 'warehouse-main',
+      }).join(' ')
+    ).toContain('must be different');
+    expect(
+      validateInventoryTransfer(workspace, {
+        ...transfer!,
+        entries: transfer!.entries.map((entry) =>
+          entry.id === 'e-transfer-1' ? { ...entry, accountCode: '642' } : entry
+        ),
+      }).join(' ')
+    ).toContain('only contain inventory');
+    expect(
+      validateInventoryTransfer(workspace, {
+        ...transfer!,
+        warehouseId: 'warehouse-north',
+        transferWarehouseId: 'warehouse-main',
+        quantity: 10_000,
+        entries: transfer!.entries.map((entry) => ({
+          ...entry,
+          debit: entry.debit ? 1_180_000_000 : 0,
+          credit: entry.credit ? 1_180_000_000 : 0,
+        })),
+      }).join(' ')
+    ).toContain('does not have enough stock');
+  });
+
+  it('throws for transfer application without distinct valid warehouses', () => {
+    const workspace = createSeedWorkspace();
+    const transfer = workspace.documents.find(
+      (document) => document.id === 'doc-transfer-1'
+    );
+    expect(() =>
+      applyInventoryMovement(workspace, {
+        ...transfer!,
+        transferWarehouseId: undefined,
+      })
+    ).toThrow('target warehouse');
+    expect(() =>
+      applyInventoryMovement(workspace, {
+        ...transfer!,
+        transferWarehouseId: 'warehouse-main',
+      })
+    ).toThrow('must be different');
+  });
+
+  it('suggests replenishment back to reorder point', () => {
+    const suggestions = reorderSuggestions(createSeedWorkspace());
+    expect(suggestions[0]).toMatchObject({
+      shortfall: 30,
+      suggestedQuantity: 30,
+    });
+    expect(suggestions[0].item.sku).toBe('SKU-002');
+  });
+});
+
+describe('bank statement CSV import', () => {
+  it('parses headers, quoted descriptions, signed amounts and CRLF rows', () => {
+    const parsed = parseBankStatementCsv(
+      '\uFEFFdate,reference,description,amount\r\n' +
+        '2026-12-29,BANK-CSV-1,"Customer transfer, final",+2500000\r\n' +
+        '2026-12-30,BANK-CSV-2,"Supplier ""priority"" payment",-1500000\r\n'
+    );
+    expect(parsed.errors).toEqual([]);
+    expect(parsed.lines).toEqual([
+      {
+        date: '2026-12-29',
+        reference: 'BANK-CSV-1',
+        description: 'Customer transfer, final',
+        amount: 2_500_000,
+      },
+      {
+        date: '2026-12-30',
+        reference: 'BANK-CSV-2',
+        description: 'Supplier "priority" payment',
+        amount: -1_500_000,
+      },
+    ]);
+  });
+
+  it('reports empty files, missing headers, missing rows and wrong column counts', () => {
+    expect(parseBankStatementCsv('').errors).toEqual([
+      'The CSV file is empty.',
+    ]);
+    expect(
+      parseBankStatementCsv('date,reference,amount\n2026-12-29,REF,100')
+        .errors[0]
+    ).toContain('missing description');
+    expect(
+      parseBankStatementCsv('date,reference,description,amount\n').errors
+    ).toEqual(['The CSV file does not contain any statement lines.']);
+    expect(
+      parseBankStatementCsv(
+        'date,reference,description,amount\n2026-12-29,REF,100\n'
+      ).errors[0]
+    ).toContain('expected 4');
+  });
+
+  it('validates batches with row numbers, duplicate references and invalid values', () => {
+    const workspace = createSeedWorkspace();
+    const errors = validateBankStatementLineBatch(workspace, [
+      {
+        date: '2026-12-29',
+        reference: 'bank-rc-0002',
+        description: 'Existing reference',
+        amount: 1,
+      },
+      {
+        date: '29/12/2026',
+        reference: 'BANK-CSV-DUP',
+        description: 'Duplicate one',
+        amount: 1,
+      },
+      {
+        date: '2026-12-29',
+        reference: 'bank-csv-dup',
+        description: 'Duplicate two',
+        amount: 0,
+      },
+    ]).join(' ');
+    expect(errors).toContain('CSV row 2');
+    expect(errors).toContain('already exists');
+    expect(errors).toContain('YYYY-MM-DD');
+    expect(errors).toContain('duplicated in the file');
+    expect(errors).toContain('non-zero integer');
+  });
+
+  it('uses normalized references and a wider date window for suggestions', () => {
+    const workspace = createSeedWorkspace();
+    workspace.bankStatementLines = [
+      {
+        id: 'bank-line-fuzzy',
+        date: '2026-12-20',
+        reference: 'transfer ref',
+        description: 'payment for rc 0002 customer',
+        amount: 300_000_000,
+        status: 'unmatched',
+      },
+    ];
+    expect(
+      bankStatementMatchSuggestions(workspace).get('bank-line-fuzzy')
+    ).toBe('doc-settle-sale-1');
+
+    workspace.bankStatementLines = [
+      {
+        id: 'bank-line-date-window',
+        date: '2027-01-05',
+        reference: 'no document reference',
+        description: 'unrelated narration',
+        amount: 300_000_000,
+        status: 'unmatched',
+      },
+    ];
+    expect(
+      bankStatementMatchSuggestions(workspace).get('bank-line-date-window')
+    ).toBe('doc-settle-sale-1');
+
+    workspace.bankStatementLines = [
+      {
+        ...workspace.bankStatementLines[0],
+        date: '2027-01-20',
+      },
+    ];
+    expect(
+      bankStatementMatchSuggestions(workspace).has('bank-line-date-window')
+    ).toBe(false);
   });
 });
 

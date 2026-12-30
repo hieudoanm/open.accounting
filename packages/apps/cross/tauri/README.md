@@ -18,10 +18,12 @@ movement summaries, purchasing and sales invoices, integer VAT splitting, linked
 e-invoice lifecycle controls, stock movements on invoice approval,
 weighted-average inventory cost, invoice-linked receipt/payment settlement,
 over-settlement prevention, receivable/payable aging, direct cash-flow
-reporting, fixed-asset depreciation journal workflows, manual bank-statement
-reconciliation, warehouse-aware stock movements, inventory adjustment documents,
-trial balance, income statement, VAT summary, fixed-asset master data, document
-detail drill-down, offline review hints, and JSON import/export.
+reporting, fixed-asset depreciation journal workflows, manual and CSV-imported
+bank-statement reconciliation, warehouse-aware stock movements, inventory
+adjustment and transfer documents, reorder-point purchase suggestions, trial
+balance, income statement, VAT summary, fixed-asset master data, document detail
+drill-down, offline review hints, loading/empty/error state handling, and JSON
+import/export.
 
 ## Screenshots
 
@@ -33,6 +35,10 @@ detail drill-down, offline review hints, and JSON import/export.
 | ---------------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------- |
 | ![Cash & banking](screenshots/desktop/03-cash-banking.png) | ![Inventory](screenshots/desktop/07-inventory.png) | ![E-invoices](screenshots/desktop/06-e-invoices.png) |
 
-| Reports                                        | Document detail                                                | Inventory adjustment form                                                    |
-| ---------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| ![Reports](screenshots/desktop/11-reports.png) | ![Document detail](screenshots/desktop/14-document-detail.png) | ![Inventory adjustment](screenshots/desktop/17-new-inventory-adjustment.png) |
+| Reports                                        | Document detail                                                | Inventory transfer form                                                  |
+| ---------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| ![Reports](screenshots/desktop/11-reports.png) | ![Document detail](screenshots/desktop/14-document-detail.png) | ![Inventory transfer](screenshots/desktop/18-new-inventory-transfer.png) |
+
+| Loading skeleton                                                 | Error state                                            | Empty state                                            |
+| ---------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
+| ![Loading skeleton](screenshots/desktop/00-loading-skeleton.png) | ![Error state](screenshots/desktop/19-error-state.png) | ![Empty state](screenshots/desktop/20-empty-state.png) |

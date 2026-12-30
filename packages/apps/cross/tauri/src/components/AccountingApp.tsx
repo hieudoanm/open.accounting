@@ -40,6 +40,7 @@ import {
   invoiceSettlementRows,
   monthlyDepreciation,
   netBookValue,
+  reorderSuggestions,
   reviewWorkspace,
   sumEntries,
   taxSummary,
@@ -49,6 +50,7 @@ import {
   warehouseStockSummary,
   type InvoiceSettlementRow,
 } from '@/lib/accounting';
+import LoadingSkeleton from '@/components/LoadingSkeleton';
 import { useAccounting } from '@/lib/useAccounting';
 import type {
   AccountingDocument,
@@ -95,6 +97,7 @@ const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   purchaseInvoice: 'Purchase invoice',
   salesInvoice: 'Sales invoice',
   inventoryAdjustment: 'Inventory adjustment',
+  inventoryTransfer: 'Inventory transfer',
   journal: 'Manual journal',
 };
 
@@ -185,6 +188,28 @@ function EmptyState({ title, body }: { title: string; body: string }) {
       <PiWarningCircle className="text-base-content/30 mb-3 size-8" />
       <h3 className="font-bold">{title}</h3>
       <p className="text-base-content/50 mt-1 max-w-md text-sm">{body}</p>
+    </div>
+  );
+}
+
+function ErrorBanner({
+  message,
+  onDismiss,
+}: {
+  message: string;
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="alert alert-error mb-4 shadow-sm" role="alert">
+      <PiWarningCircle className="size-5 shrink-0" />
+      <span className="text-sm font-semibold">{message}</span>
+      <button
+        type="button"
+        className="btn btn-xs btn-ghost ml-auto"
+        aria-label="Dismiss error"
+        onClick={onDismiss}>
+        Dismiss
+      </button>
     </div>
   );
 }
@@ -493,13 +518,75 @@ function OpenInvoiceSettlementTable({
   );
 }
 
+function ReorderSuggestionsCard({ data }: { data: WorkspaceData }) {
+  const suggestions = reorderSuggestions(data);
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black">Reorder purchase suggestions</h2>
+          <p className="text-base-content/50 mt-1 text-sm">
+            Quantities needed to return low-stock items to their reorder point.
+          </p>
+        </div>
+        <span className="badge badge-outline">
+          {suggestions.length} suggestion(s)
+        </span>
+      </div>
+      <div className="mt-4">
+        {suggestions.length === 0 ? (
+          <EmptyState
+            title="No reorder suggestions"
+            body={
+              data.items.length === 0
+                ? 'No inventory items are available for reorder analysis.'
+                : 'All tracked inventory items are at or above their reorder points.'
+            }
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table-sm table whitespace-nowrap">
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Item</th>
+                  <th className="text-right">On hand</th>
+                  <th className="text-right">Reorder point</th>
+                  <th className="text-right">Suggested purchase</th>
+                </tr>
+              </thead>
+              <tbody>
+                {suggestions.map(({ item, suggestedQuantity }) => (
+                  <tr key={item.sku}>
+                    <td className="font-mono font-bold">{item.sku}</td>
+                    <td>{item.name}</td>
+                    <td className="text-right font-mono">{item.onHand}</td>
+                    <td className="text-right font-mono">
+                      {item.reorderPoint}
+                    </td>
+                    <td className="text-right font-mono font-bold">
+                      {suggestedQuantity} {item.unit}(s)
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </Card>
+  );
+}
+
 function BankReconciliationCard({
   data,
   onAdd,
+  onImport,
   onAutoMatch,
   onMatch,
   onUnmatch,
   onIgnore,
+  onError,
 }: {
   data: WorkspaceData;
   onAdd: (input: {
@@ -508,10 +595,12 @@ function BankReconciliationCard({
     description: string;
     amount: number;
   }) => void;
+  onImport: (csv: string) => number;
   onAutoMatch: () => void;
   onMatch: (lineId: string, documentId: string) => void;
   onUnmatch: (lineId: string) => void;
   onIgnore: (lineId: string, ignored: boolean) => void;
+  onError: (cause: unknown, fallback: string) => void;
 }) {
   const [lineFormOpen, setLineFormOpen] = useState(false);
   const [lineDate, setLineDate] = useState(
@@ -520,6 +609,7 @@ function BankReconciliationCard({
   const [lineReference, setLineReference] = useState('');
   const [lineDescription, setLineDescription] = useState('');
   const [lineAmount, setLineAmount] = useState('');
+  const csvInputRef = useRef<HTMLInputElement>(null);
   const rows = bankReconciliationRows(data);
   const summary = bankReconciliationSummary(data);
   const suggestedCount = rows.filter((row) => row.suggestedDocument).length;
@@ -541,10 +631,25 @@ function BankReconciliationCard({
       setLineAmount('');
       setLineFormOpen(false);
     } catch (cause) {
-      window.alert(
-        cause instanceof Error ? cause.message : 'Could not add statement line.'
-      );
+      onError(cause, 'Could not add statement line.');
     }
+  };
+  const importStatementFile = (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    void file
+      .text()
+      .then((csv) => {
+        try {
+          onImport(csv);
+        } catch (cause) {
+          onError(cause, 'Could not import the bank statement CSV.');
+        }
+      })
+      .catch((cause) => {
+        onError(cause, 'Could not read the bank statement CSV.');
+      });
+    event.target.value = '';
   };
   return (
     <Card>
@@ -552,7 +657,9 @@ function BankReconciliationCard({
         <div>
           <h2 className="text-lg font-black">Bank reconciliation</h2>
           <p className="text-base-content/50 mt-1 text-sm">
-            Match captured statement lines with approved cash movements.
+            Capture or import statement lines, then match them with approved
+            cash movements. CSV columns: date, reference, description, signed
+            amount.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -570,6 +677,19 @@ function BankReconciliationCard({
             onClick={() => setLineFormOpen((open) => !open)}>
             Add line
           </button>
+          <button
+            className="btn btn-sm btn-ghost"
+            onClick={() => csvInputRef.current?.click()}>
+            Import CSV
+          </button>
+          <input
+            ref={csvInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            className="hidden"
+            aria-label="Import bank statement CSV"
+            onChange={importStatementFile}
+          />
           <button
             className="btn btn-sm btn-outline"
             disabled={suggestedCount === 0}
@@ -777,6 +897,9 @@ function DocumentDetailModal({
   const warehouse = data.warehouses.find(
     (candidate) => candidate.id === document.warehouseId
   );
+  const transferWarehouse = data.warehouses.find(
+    (candidate) => candidate.id === document.transferWarehouseId
+  );
   return (
     <div
       className="fixed inset-0 z-50 overflow-y-auto bg-black/45 p-4 backdrop-blur-sm"
@@ -933,6 +1056,16 @@ function DocumentDetailModal({
                   : '—'}
               </p>
             </div>
+            <div className="bg-base-200 rounded-2xl p-4">
+              <p className="text-base-content/45 text-xs font-bold uppercase">
+                Transfer target
+              </p>
+              <p className="mt-1 font-mono">
+                {transferWarehouse
+                  ? `${transferWarehouse.code} · ${transferWarehouse.name}`
+                  : '—'}
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -963,6 +1096,9 @@ function NewDocumentModal({
   const [itemSku, setItemSku] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [warehouseId, setWarehouseId] = useState(data.warehouses[0]?.id ?? '');
+  const [transferWarehouseId, setTransferWarehouseId] = useState(
+    data.warehouses[1]?.id ?? ''
+  );
   const [adjustmentDirection, setAdjustmentDirection] =
     useState<InventoryAdjustmentDirection>('decrease');
   const [settlementInvoiceId, setSettlementInvoiceId] = useState('');
@@ -974,6 +1110,7 @@ function NewDocumentModal({
     purchaseInvoice: ['156', '331'],
     salesInvoice: ['131', '511'],
     inventoryAdjustment: ['642', '156'],
+    inventoryTransfer: ['156', '156'],
     journal: ['642', '112'],
   };
   const [debitAccount, setDebitAccount] = useState(defaults.receipt[0]);
@@ -1014,17 +1151,19 @@ function NewDocumentModal({
     setError('');
     const invoiceType = type === 'purchaseInvoice' || type === 'salesInvoice';
     const adjustmentType = type === 'inventoryAdjustment';
-    const inventoryMovementType = invoiceType || adjustmentType;
+    const transferType = type === 'inventoryTransfer';
+    const stockDocumentType = adjustmentType || transferType;
+    const inventoryMovementType = invoiceType || stockDocumentType;
     const movementQuantity = Number.parseInt(quantity, 10);
     const selectedItem = data.items.find((item) => item.sku === itemSku);
     const parsedAmount = Number.parseInt(
       amount.replaceAll('.', '').replaceAll(',', ''),
       10
     );
-    const value = adjustmentType
+    const value = stockDocumentType
       ? (selectedItem?.unitCost ?? 0) * movementQuantity
       : parsedAmount;
-    if (!adjustmentType && (!Number.isInteger(value) || value <= 0)) {
+    if (!stockDocumentType && (!Number.isInteger(value) || value <= 0)) {
       setError('Enter a positive integer đồng amount.');
       return;
     }
@@ -1033,8 +1172,19 @@ function NewDocumentModal({
         setError('Invoice documents require a customer or supplier.');
         return;
       }
-      if (adjustmentType && !itemSku) {
-        setError('Inventory adjustments require an item.');
+      if (stockDocumentType && !itemSku) {
+        setError(
+          transferType
+            ? 'Inventory transfers require an item.'
+            : 'Inventory adjustments require an item.'
+        );
+        return;
+      }
+      if (
+        transferType &&
+        (!transferWarehouseId || transferWarehouseId === warehouseId)
+      ) {
+        setError('Choose a different target warehouse for the transfer.');
         return;
       }
       if (inventoryMovementType && itemSku && !warehouseId) {
@@ -1053,8 +1203,12 @@ function NewDocumentModal({
         setError('Choose a valid inventory item.');
         return;
       }
-      if (adjustmentType && (!selectedItem || value <= 0)) {
-        setError('Inventory adjustments require a valid item and quantity.');
+      if (stockDocumentType && (!selectedItem || value <= 0)) {
+        setError(
+          transferType
+            ? 'Inventory transfers require a valid item and quantity.'
+            : 'Inventory adjustments require a valid item and quantity.'
+        );
         return;
       }
       const net = invoiceType ? Math.round(value / (1 + vatRate / 100)) : value;
@@ -1117,79 +1271,98 @@ function NewDocumentModal({
               },
             ]
         : [];
+      const transferEntries = transferType
+        ? [
+            {
+              id: 'line-transfer-in',
+              accountCode: '156',
+              debit: value,
+              credit: 0,
+              memo: description || 'Inventory transfer receipt',
+            },
+            {
+              id: 'line-transfer-out',
+              accountCode: '156',
+              debit: 0,
+              credit: value,
+              memo: description || 'Inventory transfer issue',
+            },
+          ]
+        : [];
       const entries = adjustmentType
         ? adjustmentEntries
-        : invoiceType
-          ? type === 'salesInvoice'
-            ? [
+        : transferType
+          ? transferEntries
+          : invoiceType
+            ? type === 'salesInvoice'
+              ? [
+                  {
+                    id: 'line-receivable',
+                    accountCode: debitAccount,
+                    debit: value,
+                    credit: 0,
+                    memo: description || 'Invoice gross amount',
+                  },
+                  {
+                    id: 'line-revenue',
+                    accountCode: creditAccount,
+                    debit: 0,
+                    credit: net,
+                    memo: description || 'Net revenue',
+                  },
+                  {
+                    id: 'line-output-vat',
+                    accountCode: '3331',
+                    debit: 0,
+                    credit: vat,
+                    memo: 'Output VAT',
+                  },
+                  ...inventoryCostEntries,
+                ]
+              : [
+                  {
+                    id: 'line-inventory',
+                    accountCode: debitAccount,
+                    debit: net,
+                    credit: 0,
+                    memo: description || 'Net purchase',
+                  },
+                  {
+                    id: 'line-input-vat',
+                    accountCode: '33311',
+                    debit: vat,
+                    credit: 0,
+                    memo: 'Input VAT',
+                  },
+                  {
+                    id: 'line-payable',
+                    accountCode: creditAccount,
+                    debit: 0,
+                    credit: value,
+                    memo: description || 'Supplier payable',
+                  },
+                ]
+            : [
                 {
-                  id: 'line-receivable',
+                  id: 'line-debit',
                   accountCode: debitAccount,
                   debit: value,
                   credit: 0,
-                  memo: description || 'Invoice gross amount',
+                  memo: description || 'Debit line',
                 },
                 {
-                  id: 'line-revenue',
-                  accountCode: creditAccount,
-                  debit: 0,
-                  credit: net,
-                  memo: description || 'Net revenue',
-                },
-                {
-                  id: 'line-output-vat',
-                  accountCode: '3331',
-                  debit: 0,
-                  credit: vat,
-                  memo: 'Output VAT',
-                },
-                ...inventoryCostEntries,
-              ]
-            : [
-                {
-                  id: 'line-inventory',
-                  accountCode: debitAccount,
-                  debit: net,
-                  credit: 0,
-                  memo: description || 'Net purchase',
-                },
-                {
-                  id: 'line-input-vat',
-                  accountCode: '33311',
-                  debit: vat,
-                  credit: 0,
-                  memo: 'Input VAT',
-                },
-                {
-                  id: 'line-payable',
+                  id: 'line-credit',
                   accountCode: creditAccount,
                   debit: 0,
                   credit: value,
-                  memo: description || 'Supplier payable',
+                  memo: description || 'Credit line',
                 },
-              ]
-          : [
-              {
-                id: 'line-debit',
-                accountCode: debitAccount,
-                debit: value,
-                credit: 0,
-                memo: description || 'Debit line',
-              },
-              {
-                id: 'line-credit',
-                accountCode: creditAccount,
-                debit: 0,
-                credit: value,
-                memo: description || 'Credit line',
-              },
-            ];
+              ];
       onCreate({
         type,
         number,
         date,
-        partyId:
-          type === 'inventoryAdjustment' ? undefined : partyId || undefined,
+        partyId: stockDocumentType ? undefined : partyId || undefined,
         description,
         itemSku:
           inventoryMovementType && itemSku && selectedItem
@@ -1203,6 +1376,8 @@ function NewDocumentModal({
           inventoryMovementType && itemSku && warehouseId
             ? warehouseId
             : undefined,
+        transferWarehouseId:
+          transferType && transferWarehouseId ? transferWarehouseId : undefined,
         adjustmentDirection: adjustmentType ? adjustmentDirection : undefined,
         settlementInvoiceId:
           (type === 'receipt' || type === 'payment') && settlementInvoiceId
@@ -1253,7 +1428,11 @@ function NewDocumentModal({
                   const next = event.target.value as DocumentType;
                   setType(next);
                   setSettlementInvoiceId('');
-                  if (next === 'inventoryAdjustment') setPartyId('');
+                  if (
+                    next === 'inventoryAdjustment' ||
+                    next === 'inventoryTransfer'
+                  )
+                    setPartyId('');
                   if (next === 'inventoryAdjustment') {
                     setDebitAccount(
                       adjustmentDirection === 'increase' ? '156' : '642'
@@ -1273,6 +1452,7 @@ function NewDocumentModal({
                 <option value="inventoryAdjustment">
                   Inventory adjustment
                 </option>
+                <option value="inventoryTransfer">Inventory transfer</option>
                 <option value="journal">Manual journal</option>
               </select>
             </label>
@@ -1300,7 +1480,9 @@ function NewDocumentModal({
               <select
                 className="select select-bordered w-full"
                 value={partyId}
-                disabled={type === 'inventoryAdjustment'}
+                disabled={
+                  type === 'inventoryAdjustment' || type === 'inventoryTransfer'
+                }
                 onChange={(event) => {
                   setPartyId(event.target.value);
                   setSettlementInvoiceId('');
@@ -1358,7 +1540,9 @@ function NewDocumentModal({
                 value={debitAccount}
                 onChange={(event) => setDebitAccount(event.target.value)}
                 disabled={
-                  Boolean(settlementInvoiceId) || type === 'inventoryAdjustment'
+                  Boolean(settlementInvoiceId) ||
+                  type === 'inventoryAdjustment' ||
+                  type === 'inventoryTransfer'
                 }>
                 {data.accounts.map((account) => (
                   <option key={account.code} value={account.code}>
@@ -1376,7 +1560,9 @@ function NewDocumentModal({
                 value={creditAccount}
                 onChange={(event) => setCreditAccount(event.target.value)}
                 disabled={
-                  Boolean(settlementInvoiceId) || type === 'inventoryAdjustment'
+                  Boolean(settlementInvoiceId) ||
+                  type === 'inventoryAdjustment' ||
+                  type === 'inventoryTransfer'
                 }>
                 {data.accounts.map((account) => (
                   <option key={account.code} value={account.code}>
@@ -1401,7 +1587,8 @@ function NewDocumentModal({
             ) : null}
             {type === 'purchaseInvoice' ||
             type === 'salesInvoice' ||
-            type === 'inventoryAdjustment' ? (
+            type === 'inventoryAdjustment' ||
+            type === 'inventoryTransfer' ? (
               <>
                 <label className="form-control">
                   <span className="label-text mb-1 font-semibold">
@@ -1412,7 +1599,8 @@ function NewDocumentModal({
                     value={itemSku}
                     onChange={(event) => setItemSku(event.target.value)}>
                     <option value="">
-                      {type === 'inventoryAdjustment'
+                      {type === 'inventoryAdjustment' ||
+                      type === 'inventoryTransfer'
                         ? 'Choose item'
                         : 'No stock movement'}
                     </option>
@@ -1435,14 +1623,17 @@ function NewDocumentModal({
                     disabled={!itemSku}
                   />
                   <span className="label-text-alt text-base-content/45 mt-1">
-                    {type === 'inventoryAdjustment'
-                      ? 'Adjustment value is calculated from the current weighted-average cost.'
+                    {type === 'inventoryAdjustment' ||
+                    type === 'inventoryTransfer'
+                      ? 'Movement value is calculated from the current weighted-average cost.'
                       : 'Purchases use weighted-average cost; sales check warehouse stock at approval.'}
                   </span>
                 </label>
                 <label className="form-control">
                   <span className="label-text mb-1 font-semibold">
-                    Warehouse
+                    {type === 'inventoryTransfer'
+                      ? 'Source warehouse'
+                      : 'Warehouse'}
                   </span>
                   <select
                     className="select select-bordered w-full"
@@ -1456,6 +1647,26 @@ function NewDocumentModal({
                     ))}
                   </select>
                 </label>
+                {type === 'inventoryTransfer' ? (
+                  <label className="form-control">
+                    <span className="label-text mb-1 font-semibold">
+                      Target warehouse
+                    </span>
+                    <select
+                      className="select select-bordered w-full"
+                      value={transferWarehouseId}
+                      onChange={(event) =>
+                        setTransferWarehouseId(event.target.value)
+                      }
+                      disabled={!itemSku}>
+                      {data.warehouses.map((warehouse) => (
+                        <option key={warehouse.id} value={warehouse.id}>
+                          {warehouse.code} · {warehouse.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
                 {type === 'inventoryAdjustment' ? (
                   <label className="form-control">
                     <span className="label-text mb-1 font-semibold">
@@ -1476,9 +1687,10 @@ function NewDocumentModal({
                     </select>
                   </label>
                 ) : null}
-                {type === 'inventoryAdjustment' ? (
+                {type === 'inventoryAdjustment' ||
+                type === 'inventoryTransfer' ? (
                   <div className="bg-base-200 rounded-2xl p-4 text-sm md:col-span-2">
-                    Calculated adjustment value:{' '}
+                    Calculated movement value:{' '}
                     <span className="font-mono font-bold">
                       {formatVnd(
                         (data.items.find((item) => item.sku === itemSku)
@@ -1490,7 +1702,7 @@ function NewDocumentModal({
                 ) : null}
               </>
             ) : null}
-            {type !== 'inventoryAdjustment' ? (
+            {type !== 'inventoryAdjustment' && type !== 'inventoryTransfer' ? (
               <label className="form-control md:col-span-2">
                 <span className="label-text mb-1 font-semibold">
                   {type === 'purchaseInvoice' || type === 'salesInvoice'
@@ -1856,6 +2068,7 @@ export default function AccountingApp() {
     null
   );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [documentSeed, setDocumentSeed] = useState({
     number: 'DOC-0001',
     date: '2026-12-29',
@@ -1879,6 +2092,10 @@ export default function AccountingApp() {
     );
   };
 
+  const showError = (cause: unknown, fallback: string) => {
+    setActionError(cause instanceof Error ? cause.message : fallback);
+  };
+
   const exportFile = () => {
     const blob = new Blob([accounting.exportWorkspace()], {
       type: 'application/json',
@@ -1894,37 +2111,31 @@ export default function AccountingApp() {
   const importFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    void file.text().then((text) => {
-      try {
-        accounting.importWorkspace(text);
-      } catch (cause) {
-        window.alert(cause instanceof Error ? cause.message : 'Import failed.');
-      }
-    });
+    void file
+      .text()
+      .then((text) => {
+        try {
+          accounting.importWorkspace(text);
+          setActionError(null);
+        } catch (cause) {
+          showError(cause, 'Import failed.');
+        }
+      })
+      .catch((cause) => {
+        showError(cause, 'Could not read the workspace file.');
+      });
     event.target.value = '';
   };
 
   if (!accounting.hydrated) {
-    return (
-      <main className="bg-base-100 grid h-dvh place-items-center">
-        <div className="flex flex-col items-center gap-3">
-          <div className="bg-neutral text-neutral-content grid size-12 place-items-center rounded-2xl">
-            <PiCalculatorBold className="size-7" />
-          </div>
-          <span className="loading loading-spinner loading-md text-primary" />
-          <p className="text-base-content/55 text-sm">Loading local ledger…</p>
-        </div>
-      </main>
-    );
+    return <LoadingSkeleton />;
   }
 
   const transition = (id: string, next: DocumentStatus) => {
     try {
       accounting.transitionDocument(id, next);
     } catch (cause) {
-      window.alert(
-        cause instanceof Error ? cause.message : 'Transition failed.'
-      );
+      showError(cause, 'Transition failed.');
     }
   };
 
@@ -1933,11 +2144,7 @@ export default function AccountingApp() {
       accounting.createDepreciationDocument(assetId);
       setActiveModule('approvals');
     } catch (cause) {
-      window.alert(
-        cause instanceof Error
-          ? cause.message
-          : 'Could not create depreciation journal.'
-      );
+      showError(cause, 'Could not create depreciation journal.');
     }
   };
 
@@ -1945,9 +2152,7 @@ export default function AccountingApp() {
     try {
       accounting.autoMatchBankStatementLines();
     } catch (cause) {
-      window.alert(
-        cause instanceof Error ? cause.message : 'Auto-matching failed.'
-      );
+      showError(cause, 'Auto-matching failed.');
     }
   };
 
@@ -1955,9 +2160,7 @@ export default function AccountingApp() {
     try {
       accounting.matchBankStatementLine(lineId, documentId);
     } catch (cause) {
-      window.alert(
-        cause instanceof Error ? cause.message : 'Bank matching failed.'
-      );
+      showError(cause, 'Bank matching failed.');
     }
   };
 
@@ -1965,9 +2168,7 @@ export default function AccountingApp() {
     try {
       accounting.unmatchBankStatementLine(lineId);
     } catch (cause) {
-      window.alert(
-        cause instanceof Error ? cause.message : 'Bank unmatching failed.'
-      );
+      showError(cause, 'Bank unmatching failed.');
     }
   };
 
@@ -1975,9 +2176,7 @@ export default function AccountingApp() {
     try {
       accounting.setBankStatementLineIgnored(lineId, ignored);
     } catch (cause) {
-      window.alert(
-        cause instanceof Error ? cause.message : 'Bank line update failed.'
-      );
+      showError(cause, 'Bank line update failed.');
     }
   };
 
@@ -1988,9 +2187,7 @@ export default function AccountingApp() {
     try {
       accounting.transitionInvoice(invoiceId, next);
     } catch (cause) {
-      window.alert(
-        cause instanceof Error ? cause.message : 'Invoice transition failed.'
-      );
+      showError(cause, 'Invoice transition failed.');
     }
   };
 
@@ -2041,10 +2238,12 @@ export default function AccountingApp() {
           <BankReconciliationCard
             data={data}
             onAdd={accounting.createBankStatementLine}
+            onImport={accounting.importBankStatementLines}
             onAutoMatch={autoMatchBank}
             onMatch={matchBankLine}
             onUnmatch={unmatchBankLine}
             onIgnore={ignoreBankLine}
+            onError={showError}
           />
         </div>
         <h2 className="mt-6 mb-3 text-lg font-black">Cash documents</h2>
@@ -2220,64 +2419,77 @@ export default function AccountingApp() {
               {data.warehouses.length} warehouse(s)
             </span>
           </div>
-          <div className="overflow-x-auto">
-            <table className="table-sm table whitespace-nowrap">
-              <thead>
-                <tr>
-                  <th>SKU</th>
-                  <th>Item</th>
-                  <th>Warehouses</th>
-                  <th className="text-right">On hand</th>
-                  <th className="text-right">Reorder point</th>
-                  <th className="text-right">Unit cost</th>
-                  <th className="text-right">Value</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((item) => (
-                  <tr key={item.sku}>
-                    <td className="font-mono font-bold">{item.sku}</td>
-                    <td>
-                      {item.name}
-                      <span className="text-base-content/40 ml-2">
-                        {item.unit}
-                      </span>
-                    </td>
-                    <td>
-                      <div className="flex flex-wrap gap-1">
-                        {warehouseStockSummary(data, item.sku).map(
-                          ({ warehouse, onHand }) => (
-                            <span
-                              key={warehouse.id}
-                              className="badge badge-outline badge-sm font-mono">
-                              {warehouse.code} {onHand}
-                            </span>
-                          )
-                        )}
-                      </div>
-                    </td>
-                    <td className="text-right font-mono">{item.onHand}</td>
-                    <td className="text-right font-mono">
-                      {item.reorderPoint}
-                    </td>
-                    <td className="text-right font-mono">
-                      {formatVnd(item.unitCost)}
-                    </td>
-                    <td className="text-right font-mono font-bold">
-                      {formatVnd(item.onHand * item.unitCost)}
-                    </td>
+          {data.items.length === 0 ? (
+            <EmptyState
+              title="No inventory items"
+              body="Import or seed inventory items before warehouse movements can be tracked."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="table-sm table whitespace-nowrap">
+                <thead>
+                  <tr>
+                    <th>SKU</th>
+                    <th>Item</th>
+                    <th>Warehouses</th>
+                    <th className="text-right">On hand</th>
+                    <th className="text-right">Reorder point</th>
+                    <th className="text-right">Unit cost</th>
+                    <th className="text-right">Value</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {data.items.map((item) => (
+                    <tr key={item.sku}>
+                      <td className="font-mono font-bold">{item.sku}</td>
+                      <td>
+                        {item.name}
+                        <span className="text-base-content/40 ml-2">
+                          {item.unit}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="flex flex-wrap gap-1">
+                          {warehouseStockSummary(data, item.sku).map(
+                            ({ warehouse, onHand }) => (
+                              <span
+                                key={warehouse.id}
+                                className="badge badge-outline badge-sm font-mono">
+                                {warehouse.code} {onHand}
+                              </span>
+                            )
+                          )}
+                        </div>
+                      </td>
+                      <td className="text-right font-mono">{item.onHand}</td>
+                      <td className="text-right font-mono">
+                        {item.reorderPoint}
+                      </td>
+                      <td className="text-right font-mono">
+                        {formatVnd(item.unitCost)}
+                      </td>
+                      <td className="text-right font-mono font-bold">
+                        {formatVnd(item.onHand * item.unitCost)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Card>
+        <div className="mt-4">
+          <ReorderSuggestionsCard data={data} />
+        </div>
         <h2 className="mt-6 mb-3 text-lg font-black">
-          Inventory adjustment documents
+          Inventory movement documents
         </h2>
         <DocumentsTable
           data={data}
-          documents={documentsByType(['inventoryAdjustment'])}
+          documents={documentsByType([
+            'inventoryAdjustment',
+            'inventoryTransfer',
+          ])}
           onTransition={transition}
           onView={setSelectedDocumentId}
         />
@@ -2335,82 +2547,94 @@ export default function AccountingApp() {
             period {currentPeriod}
           </span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="table-sm table whitespace-nowrap">
-            <thead>
-              <tr>
-                <th>Code</th>
-                <th>Asset</th>
-                <th className="text-right">Cost</th>
-                <th className="text-right">Monthly</th>
-                <th className="text-right">Accumulated</th>
-                <th className="text-right">Net book</th>
-                <th className="text-right">Elapsed</th>
-                <th className="text-right">Depreciation</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.fixedAssets.map((asset) => {
-                const fullyDepreciated =
-                  asset.elapsedMonths >= asset.usefulLifeMonths;
-                const periodDocument = data.documents.find(
-                  (document) =>
-                    document.fixedAssetId === asset.id &&
-                    document.status !== 'cancelled' &&
-                    document.date.slice(0, 7) === currentPeriod
-                );
-                return (
-                  <tr key={asset.id}>
-                    <td className="font-mono font-bold">{asset.code}</td>
-                    <td>{asset.name}</td>
-                    <td className="text-right font-mono">
-                      {formatVnd(asset.cost)}
-                    </td>
-                    <td className="text-right font-mono">
-                      {formatVnd(
-                        monthlyDepreciation(asset.cost, asset.usefulLifeMonths)
-                      )}
-                    </td>
-                    <td className="text-right font-mono">
-                      {formatVnd(accumulatedDepreciation(asset))}
-                    </td>
-                    <td className="text-right font-mono font-bold">
-                      {formatVnd(netBookValue(asset))}
-                    </td>
-                    <td className="text-right font-mono">
-                      {asset.elapsedMonths}/{asset.usefulLifeMonths}
-                    </td>
-                    <td>
-                      <div className="flex justify-end">
-                        <button
-                          className="btn btn-xs btn-outline"
-                          aria-label={
-                            fullyDepreciated
-                              ? `Depreciation complete for ${asset.code}`
+        {data.fixedAssets.length === 0 ? (
+          <EmptyState
+            title="No fixed assets"
+            body="Import or seed fixed-asset master data before depreciation can be queued."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table-sm table whitespace-nowrap">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>Asset</th>
+                  <th className="text-right">Cost</th>
+                  <th className="text-right">Monthly</th>
+                  <th className="text-right">Accumulated</th>
+                  <th className="text-right">Net book</th>
+                  <th className="text-right">Elapsed</th>
+                  <th className="text-right">Depreciation</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.fixedAssets.map((asset) => {
+                  const fullyDepreciated =
+                    asset.elapsedMonths >= asset.usefulLifeMonths;
+                  const periodDocument = data.documents.find(
+                    (document) =>
+                      document.fixedAssetId === asset.id &&
+                      document.status !== 'cancelled' &&
+                      document.date.slice(0, 7) === currentPeriod
+                  );
+                  return (
+                    <tr key={asset.id}>
+                      <td className="font-mono font-bold">{asset.code}</td>
+                      <td>{asset.name}</td>
+                      <td className="text-right font-mono">
+                        {formatVnd(asset.cost)}
+                      </td>
+                      <td className="text-right font-mono">
+                        {formatVnd(
+                          monthlyDepreciation(
+                            asset.cost,
+                            asset.usefulLifeMonths
+                          )
+                        )}
+                      </td>
+                      <td className="text-right font-mono">
+                        {formatVnd(accumulatedDepreciation(asset))}
+                      </td>
+                      <td className="text-right font-mono font-bold">
+                        {formatVnd(netBookValue(asset))}
+                      </td>
+                      <td className="text-right font-mono">
+                        {asset.elapsedMonths}/{asset.usefulLifeMonths}
+                      </td>
+                      <td>
+                        <div className="flex justify-end">
+                          <button
+                            className="btn btn-xs btn-outline"
+                            aria-label={
+                              fullyDepreciated
+                                ? `Depreciation complete for ${asset.code}`
+                                : periodDocument
+                                  ? periodDocument.status === 'approved'
+                                    ? `Depreciation posted for ${asset.code}`
+                                    : `Depreciation queued for ${asset.code}`
+                                  : `Queue depreciation for ${asset.code}`
+                            }
+                            disabled={
+                              fullyDepreciated || Boolean(periodDocument)
+                            }
+                            onClick={() => createDepreciation(asset.id)}>
+                            {fullyDepreciated
+                              ? 'Fully depreciated'
                               : periodDocument
                                 ? periodDocument.status === 'approved'
-                                  ? `Depreciation posted for ${asset.code}`
-                                  : `Depreciation queued for ${asset.code}`
-                                : `Queue depreciation for ${asset.code}`
-                          }
-                          disabled={fullyDepreciated || Boolean(periodDocument)}
-                          onClick={() => createDepreciation(asset.id)}>
-                          {fullyDepreciated
-                            ? 'Fully depreciated'
-                            : periodDocument
-                              ? periodDocument.status === 'approved'
-                                ? 'Posted'
-                                : 'Queued'
-                              : 'Queue month'}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                                  ? 'Posted'
+                                  : 'Queued'
+                                : 'Queue month'}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </Card>
     );
   } else if (activeModule === 'assistant') {
@@ -2421,16 +2645,30 @@ export default function AccountingApp() {
           Deterministic local checks. They assist review and never post
           automatically.
         </p>
-        <ul className="mt-5 space-y-3">
-          {reviewWorkspace(data).map((hint) => (
-            <li
-              key={hint}
-              className="bg-base-200 flex gap-3 rounded-2xl p-4 text-sm">
-              <PiRobot className="text-primary mt-0.5 shrink-0" />
-              {hint}
-            </li>
-          ))}
-        </ul>
+        {(() => {
+          const hints = reviewWorkspace(data).filter(
+            (hint) => hint !== 'No offline review exceptions detected.'
+          );
+          return hints.length === 0 ? (
+            <div className="mt-5">
+              <EmptyState
+                title="No review findings"
+                body="The deterministic offline checks did not find exceptions in the current workspace."
+              />
+            </div>
+          ) : (
+            <ul className="mt-5 space-y-3">
+              {hints.map((hint) => (
+                <li
+                  key={hint}
+                  className="bg-base-200 flex gap-3 rounded-2xl p-4 text-sm">
+                  <PiRobot className="text-primary mt-0.5 shrink-0" />
+                  {hint}
+                </li>
+              ))}
+            </ul>
+          );
+        })()}
       </Card>
     );
   } else {
@@ -2548,6 +2786,18 @@ export default function AccountingApp() {
           </div>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto p-4 md:p-6">
+          {accounting.workspaceError ? (
+            <ErrorBanner
+              message={accounting.workspaceError}
+              onDismiss={accounting.clearWorkspaceError}
+            />
+          ) : null}
+          {actionError ? (
+            <ErrorBanner
+              message={actionError}
+              onDismiss={() => setActionError(null)}
+            />
+          ) : null}
           <ModuleHeader
             title={active.label}
             description="Integer-đồng double-entry records with draft, approval and immutable approved states."

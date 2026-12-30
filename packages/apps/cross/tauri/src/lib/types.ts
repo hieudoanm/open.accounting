@@ -27,6 +27,7 @@ export type DocumentType =
   | 'purchaseInvoice'
   | 'salesInvoice'
   | 'inventoryAdjustment'
+  | 'inventoryTransfer'
   | 'journal';
 
 export type DocumentStatus =
@@ -57,6 +58,7 @@ export interface AccountingDocument {
   itemSku?: string;
   quantity?: number;
   warehouseId?: string;
+  transferWarehouseId?: string;
   adjustmentDirection?: InventoryAdjustmentDirection;
   settlementInvoiceId?: string;
   fixedAssetId?: string;
@@ -149,6 +151,7 @@ export interface DocumentInput {
   itemSku?: string;
   quantity?: number;
   warehouseId?: string;
+  transferWarehouseId?: string;
   adjustmentDirection?: InventoryAdjustmentDirection;
   settlementInvoiceId?: string;
   fixedAssetId?: string;

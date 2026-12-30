@@ -12,11 +12,14 @@ import {
   isWorkspaceData,
   makeId,
   normalizeWorkspaceData,
+  parseBankStatementCsv,
+  validateBankStatementLineBatch,
   validateBankStatementLineInput,
   validateBankStatementMatch,
   validateDocument,
   validateDepreciationDocument,
   validateInventoryAdjustment,
+  validateInventoryTransfer,
   validateInvoiceSettlement,
 } from './accounting';
 import { createSeedWorkspace } from './seed';
@@ -32,7 +35,9 @@ const STORAGE_KEY = 'open-accounting.workspace.v1';
 
 export interface AccountingState {
   hydrated: boolean;
+  workspaceError: string | null;
   data: WorkspaceData;
+  clearWorkspaceError: () => void;
   createDocument: (input: DocumentInput) => string;
   createDepreciationDocument: (assetId: string) => string;
   createBankStatementLine: (input: {
@@ -41,6 +46,7 @@ export interface AccountingState {
     description: string;
     amount: number;
   }) => string;
+  importBankStatementLines: (csv: string) => number;
   autoMatchBankStatementLines: () => number;
   matchBankStatementLine: (lineId: string, documentId: string) => void;
   unmatchBankStatementLine: (lineId: string) => void;
@@ -85,6 +91,7 @@ function invoiceForDocument(document: AccountingDocument): Invoice | null {
 
 export function useAccounting(): AccountingState {
   const [hydrated, setHydrated] = useState(false);
+  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [data, setData] = useState<WorkspaceData>(() => createSeedWorkspace());
 
   useEffect(() => {
@@ -97,6 +104,9 @@ export function useAccounting(): AccountingState {
           setData(parseWorkspace(stored));
         } catch {
           window.localStorage.removeItem(STORAGE_KEY);
+          setWorkspaceError(
+            'The stored local workspace was unreadable, so the demo ledger was restored.'
+          );
         }
       }
       setHydrated(true);
@@ -116,7 +126,11 @@ export function useAccounting(): AccountingState {
       if (event.key !== STORAGE_KEY || !event.newValue) return;
       try {
         setData(parseWorkspace(event.newValue));
-      } catch {}
+      } catch {
+        setWorkspaceError(
+          'A workspace update from another tab was unreadable and was ignored.'
+        );
+      }
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -143,7 +157,10 @@ export function useAccounting(): AccountingState {
       if (settlementErrors.length > 0) {
         throw new Error(settlementErrors.join(' '));
       }
-      const inventoryErrors = validateInventoryAdjustment(data, input);
+      const inventoryErrors = [
+        ...validateInventoryAdjustment(data, input),
+        ...validateInventoryTransfer(data, input),
+      ];
       if (inventoryErrors.length > 0) {
         throw new Error(inventoryErrors.join(' '));
       }
@@ -256,6 +273,28 @@ export function useAccounting(): AccountingState {
     [data]
   );
 
+  const importBankStatementLines = useCallback(
+    (csv: string) => {
+      const parsed = parseBankStatementCsv(csv);
+      const errors = [
+        ...parsed.errors,
+        ...validateBankStatementLineBatch(data, parsed.lines),
+      ];
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      const lines = parsed.lines.map((line) => ({
+        ...line,
+        id: makeId('bank-line'),
+        status: 'unmatched' as const,
+      }));
+      setData((current) => ({
+        ...current,
+        bankStatementLines: [...lines, ...current.bankStatementLines],
+      }));
+      return lines.length;
+    },
+    [data]
+  );
+
   const autoMatchBankStatementLines = useCallback(() => {
     const suggestions = bankStatementMatchSuggestions(data);
     setData((current) => {
@@ -349,7 +388,10 @@ export function useAccounting(): AccountingState {
         if (settlementErrors.length > 0) {
           throw new Error(settlementErrors.join(' '));
         }
-        const inventoryErrors = validateInventoryAdjustment(data, document);
+        const inventoryErrors = [
+          ...validateInventoryAdjustment(data, document),
+          ...validateInventoryTransfer(data, document),
+        ];
         if (inventoryErrors.length > 0) {
           throw new Error(inventoryErrors.join(' '));
         }
@@ -443,6 +485,10 @@ export function useAccounting(): AccountingState {
     [data.documents, data.invoices]
   );
 
+  const clearWorkspaceError = useCallback(() => {
+    setWorkspaceError(null);
+  }, []);
+
   const exportWorkspace = useCallback(
     () => JSON.stringify(data, null, 2),
     [data]
@@ -459,10 +505,13 @@ export function useAccounting(): AccountingState {
 
   return {
     hydrated,
+    workspaceError,
     data,
+    clearWorkspaceError,
     createDocument,
     createDepreciationDocument,
     createBankStatementLine,
+    importBankStatementLines,
     autoMatchBankStatementLines,
     matchBankStatementLine,
     unmatchBankStatementLine,

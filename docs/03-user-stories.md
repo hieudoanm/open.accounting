@@ -14,15 +14,23 @@
 
 ## Accountant reconciling the bank
 
-> As an accountant, I want bank statement lines matched one-to-one with approved
-> cash movements, so that unmatched bank activity and ledger entries are visible
-> before close.
+> As an accountant, I want manually captured or CSV-imported bank statement
+> lines matched one-to-one with approved cash movements, so that unmatched bank
+> activity and ledger entries are visible before close even when references are
+> formatted differently.
 
 ## Inventory keeper adjusting stock
 
-> As an inventory keeper, I want warehouse-aware stock movements and controlled
-> inventory adjustment documents, so that cycle-count corrections preserve both
-> warehouse quantities and the accounting ledger.
+> As an inventory keeper, I want warehouse-aware stock movements, controlled
+> inventory adjustment documents and validated warehouse transfers, so that
+> cycle-count corrections and stock relocation preserve both warehouse
+> quantities and the accounting ledger.
+
+## Operator working through uncertain states
+
+> As an operator, I want clear loading skeletons, helpful empty states and
+> recoverable error messages, so that I always know whether the workspace is
+> loading, genuinely empty or needs corrective action.
 
 ## Owner reviewing the business
 

@@ -20,8 +20,11 @@ Implemented first slice:
   updates
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
-- inventory adjustment documents and warehouse stock positions
-- bank statement line capture, reconciliation matching and unmatched cash review
+- inventory adjustment/transfer documents, warehouse stock positions and
+  reorder-point purchase suggestions
+- manual/CSV bank statement capture, reconciliation matching and unmatched cash
+  review
+- loading skeleton, empty-state and recoverable error-state surfaces
 - trial balance, income statement, VAT, cash and inventory positions
 - document detail drill-down, fixed asset, tax and offline review surfaces
 - JSON export/import/reset persistence in browser/webview `localStorage`

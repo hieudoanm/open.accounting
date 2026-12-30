@@ -13,10 +13,16 @@ Desktop-first workspace layout inside the Tauri shell.
   and pre-fills the appropriate receivable/payable control accounts
 - Fixed assets expose accumulated and net-book values plus a monthly action that
   queues depreciation journals for approval
-- Cash & banking includes statement-line entry, auto-match suggestions,
-  one-click match/unmatch and ignore/restore controls
-- Inventory shows per-warehouse badges and exposes inventory adjustment
-  documents in the same approval lifecycle as other documents
+- Cash & banking includes statement-line entry, CSV import, auto-match
+  suggestions, one-click match/unmatch and ignore/restore controls
+- Inventory shows per-warehouse badges, reorder-point purchase suggestions and
+  exposes inventory adjustment/transfer documents in the same approval lifecycle
+  as other documents
+- Initial workspace hydration uses an application-shaped skeleton rather than a
+  spinner; route-level loading UI uses the same skeleton language
+- Empty modules explain what is missing and how to populate it; operational and
+  import failures appear as dismissible inline error banners, with route error
+  boundaries as the final recovery surface
 
 ## Conventions
 

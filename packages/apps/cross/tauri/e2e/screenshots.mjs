@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
-import { mkdir, readFile, stat } from 'node:fs/promises';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
@@ -65,7 +66,6 @@ try {
     viewport: { width: 1440, height: 1000 },
     deviceScaleFactor: 1,
   });
-  await context.addInitScript(() => window.localStorage.clear());
   const page = await context.newPage();
   const save = async (name) => {
     await page.waitForTimeout(250);
@@ -76,6 +76,19 @@ try {
     await page.locator('aside button', { hasText: label }).click();
     await page.waitForTimeout(150);
   };
+
+  const loadingContext = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    deviceScaleFactor: 1,
+    javaScriptEnabled: false,
+  });
+  const loadingPage = await loadingContext.newPage();
+  await loadingPage.goto(base, { waitUntil: 'domcontentloaded' });
+  await loadingPage.screenshot({
+    path: join(SHOTS_DIR, '00-loading-skeleton.png'),
+  });
+  console.log('saved screenshots/desktop/00-loading-skeleton.png');
+  await loadingContext.close();
 
   await page.goto(base, { waitUntil: 'networkidle' });
   await page.getByRole('button', { name: 'New document' }).waitFor();
@@ -113,7 +126,44 @@ try {
   await page.getByLabel('Type').selectOption('salesInvoice');
   await save('16-new-sales-invoice.png');
   await page.getByLabel('Type').selectOption('inventoryAdjustment');
+  await page.getByLabel('Inventory item').selectOption('SKU-002');
+  await page.getByLabel('Quantity').fill('10');
   await save('17-new-inventory-adjustment.png');
+  await page.getByLabel('Type').selectOption('inventoryTransfer');
+  await page.getByLabel('Inventory item').selectOption('SKU-001');
+  await page.getByLabel('Quantity').fill('25');
+  await save('18-new-inventory-transfer.png');
+  await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
+
+  await openModule('Cash & banking');
+  const invalidCsv = join(tmpdir(), 'open-accounting-invalid-statement.csv');
+  await writeFile(
+    invalidCsv,
+    'date,reference,description,amount\ninvalid-date,BANK-BAD,Broken import,0\n'
+  );
+  await page.getByLabel('Import bank statement CSV').setInputFiles(invalidCsv);
+  await page.getByRole('alert').first().waitFor();
+  await save('19-error-state.png');
+
+  const exported = await page.evaluate(() =>
+    window.localStorage.getItem('open-accounting.workspace.v1')
+  );
+  const emptyWorkspace = JSON.parse(exported);
+  emptyWorkspace.parties = [];
+  emptyWorkspace.documents = [];
+  emptyWorkspace.invoices = [];
+  emptyWorkspace.items = [];
+  emptyWorkspace.fixedAssets = [];
+  emptyWorkspace.warehouseStocks = [];
+  emptyWorkspace.bankStatementLines = [];
+  await page.evaluate(
+    (value) =>
+      window.localStorage.setItem('open-accounting.workspace.v1', value),
+    JSON.stringify(emptyWorkspace)
+  );
+  await page.reload({ waitUntil: 'networkidle' });
+  await openModule('Inventory');
+  await save('20-empty-state.png');
 
   await browser.close();
 } finally {

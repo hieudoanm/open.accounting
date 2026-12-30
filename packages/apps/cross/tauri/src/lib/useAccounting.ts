@@ -52,6 +52,10 @@ import {
   validateInvoiceCorrection,
   validateInvoiceSettlement,
   type InvoiceCorrectionInput,
+  advanceRecurringDate,
+  dueRecurringTemplates,
+  recurringDocumentInput,
+  validateRecurringTemplate,
 } from './accounting';
 import {
   catalogNativeWorkspaces,
@@ -66,6 +70,8 @@ import {
 } from './nativeWorkspace';
 import { createSeedWorkspace } from './seed';
 import type {
+  RecurringTemplate,
+  RecurringTemplateInput,
   DocumentNote,
   AccountingDocument,
   DocumentInput,
@@ -137,6 +143,12 @@ export interface AccountingState {
   resetWorkspace: () => void;
   updateCompanyProfile: (input: CompanyProfileInput) => void;
   addDocumentNote: (documentId: string, text: string) => void;
+  saveRecurringTemplate: (
+    input: RecurringTemplateInput,
+    templateId?: string
+  ) => void;
+  removeRecurringTemplate: (templateId: string) => void;
+  generateRecurringDocuments: () => number;
   saveParty: (input: PartyInput, partyId?: string) => string;
   saveItem: (input: ItemInput, existingSku?: string) => string;
   saveWarehouse: (input: WarehouseInput, warehouseId?: string) => string;
@@ -1054,6 +1066,113 @@ export function useAccounting(): AccountingState {
     [data]
   );
 
+  const saveRecurringTemplate = useCallback(
+    (input: RecurringTemplateInput, templateId?: string) => {
+      if (
+        templateId &&
+        !data.recurringTemplates.some((template) => template.id === templateId)
+      ) {
+        throw new Error('Recurring template not found.');
+      }
+      const errors = validateRecurringTemplate(data, input);
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      const id = templateId ?? makeId('recurring');
+      setData((current) => {
+        const record: RecurringTemplate = {
+          id,
+          label: input.label.trim(),
+          type: input.type,
+          partyId: input.partyId || undefined,
+          description: input.description.trim(),
+          amount: input.amount,
+          debitAccount: input.debitAccount,
+          creditAccount: input.creditAccount,
+          nextDate: input.nextDate,
+          createdAt:
+            current.recurringTemplates.find((template) => template.id === id)
+              ?.createdAt ?? new Date().toISOString(),
+        };
+        const exists = current.recurringTemplates.some(
+          (template) => template.id === id
+        );
+        return {
+          ...current,
+          recurringTemplates: exists
+            ? current.recurringTemplates.map((template) =>
+                template.id === id ? record : template
+              )
+            : [record, ...current.recurringTemplates],
+        };
+      });
+    },
+    [data]
+  );
+
+  const removeRecurringTemplate = useCallback((templateId: string) => {
+    setData((current) => ({
+      ...current,
+      recurringTemplates: current.recurringTemplates.filter(
+        (template) => template.id !== templateId
+      ),
+    }));
+  }, []);
+
+  const generateRecurringDocuments = useCallback(() => {
+    const today = new Date().toISOString().slice(0, 10);
+    const due = dueRecurringTemplates(data, today);
+    if (due.length === 0) return 0;
+    const now = new Date().toISOString();
+    const documents: AccountingDocument[] = [];
+    const advanced = new Map<string, string>();
+    const usedNumbers = new Set(
+      data.documents.map((document) => document.number)
+    );
+    for (const template of due) {
+      let date = template.nextDate;
+      while (date <= today) {
+        const input = recurringDocumentInput(template, date);
+        let number = input.number;
+        let suffix = 2;
+        while (usedNumbers.has(number)) {
+          number = `${input.number}-${suffix}`;
+          suffix += 1;
+        }
+        usedNumbers.add(number);
+        const candidate = { ...input, number };
+        const errors = validateDocument(
+          {
+            entries: candidate.entries,
+            itemSku: candidate.itemSku,
+            quantity: candidate.quantity,
+          },
+          data.accounts
+        );
+        if (errors.length > 0) {
+          throw new Error(`${template.label}: ${errors.join(' ')}`);
+        }
+        documents.push({
+          ...candidate,
+          id: makeId('doc'),
+          status: 'draft',
+          eInvoiceState: 'notApplicable',
+          createdAt: now,
+        });
+        date = advanceRecurringDate(date);
+      }
+      advanced.set(template.id, date);
+    }
+    setData((current) => ({
+      ...current,
+      documents: [...documents.reverse(), ...current.documents],
+      recurringTemplates: current.recurringTemplates.map((template) =>
+        advanced.has(template.id)
+          ? { ...template, nextDate: advanced.get(template.id)! }
+          : template
+      ),
+    }));
+    return documents.length;
+  }, [data]);
+
   const saveParty = useCallback(
     (input: PartyInput, partyId?: string) => {
       if (partyId && !data.parties.some((party) => party.id === partyId)) {
@@ -1252,6 +1371,9 @@ export function useAccounting(): AccountingState {
     importWorkspace,
     resetWorkspace,
     updateCompanyProfile,
+    saveRecurringTemplate,
+    removeRecurringTemplate,
+    generateRecurringDocuments,
     addDocumentNote,
     saveParty,
     saveItem,

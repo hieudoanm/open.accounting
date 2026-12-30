@@ -73,8 +73,9 @@ import {
   NewAssetModal,
 } from '@/components/FixedAssetForms';
 import MasterDataModule from '@/components/MasterDataModule';
+import RecurringDocumentsCard from './RecurringDocumentsCard';
 import WorkspaceManagerCard from '@/components/WorkspaceManagerCard';
-import { useAccounting } from '@/lib/useAccounting';
+import { useAccounting, type AccountingState } from '@/lib/useAccounting';
 import { DOCUMENT_TYPE_LABELS } from '@/lib/types';
 import type {
   AccountingDocument,
@@ -2078,7 +2079,13 @@ function InvoiceAdjustmentModal({
   );
 }
 
-function Dashboard({ data }: { data: WorkspaceData }) {
+function Dashboard({
+  data,
+  accounting,
+}: {
+  data: WorkspaceData;
+  accounting: AccountingState;
+}) {
   const cash = cashPosition(data);
   const income = incomeStatement(data);
   const rows = trialBalance(data);
@@ -2166,6 +2173,9 @@ function Dashboard({ data }: { data: WorkspaceData }) {
               ))}
           </ul>
         </Card>
+      </div>
+      <div className="mt-4">
+        <RecurringDocumentsCard data={data} accounting={accounting} />
       </div>
     </>
   );
@@ -3304,7 +3314,8 @@ export default function AccountingApp() {
   );
 
   let content: ReactNode;
-  if (activeModule === 'dashboard') content = <Dashboard data={data} />;
+  if (activeModule === 'dashboard')
+    content = <Dashboard data={data} accounting={accounting} />;
   else if (activeModule === 'cash') {
     const movement = cashMovement(data);
     content = (

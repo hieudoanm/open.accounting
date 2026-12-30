@@ -102,6 +102,9 @@
   scoped to monthly periods with opening-balance carry-forward
 - Document notes: append-only annotation trails on any document without
   mutating immutable records, surfaced in document detail views
+- Recurring documents: monthly templates that generate draft documents on
+  their due dates with catch-up for missed months, advancing next-due dates
+  and entering the normal approval workflow
 
 ## Next
 

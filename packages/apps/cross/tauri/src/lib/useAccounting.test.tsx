@@ -1603,4 +1603,53 @@ describe('useAccounting workspace operations', () => {
       result.current.addDocumentNote('missing-document', 'text')
     ).toThrow('existing document');
   });
+
+  it('generates due recurring documents as drafts and advances dates', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    // seed template is due 2027-01-05 — nothing due before then
+    const before = result.current.data.documents.length;
+    act(() => {
+      result.current.saveRecurringTemplate({
+        label: 'Insurance',
+        type: 'payment',
+        description: 'Monthly insurance premium',
+        amount: 5_000_000,
+        debitAccount: '642',
+        creditAccount: '112',
+        nextDate: '2020-01-15',
+      });
+    });
+    let generated = 0;
+    act(() => {
+      generated = result.current.generateRecurringDocuments();
+    });
+    expect(generated).toBeGreaterThan(1);
+    const created = result.current.data.documents.filter((document) =>
+      document.number.startsWith('REC-')
+    );
+    expect(created).toHaveLength(generated);
+    expect(created.every((document) => document.status === 'draft')).toBe(true);
+    expect(created.every((document) => document.type === 'payment')).toBe(true);
+    // template next date advanced beyond today
+    const template = result.current.data.recurringTemplates.find(
+      (candidate) => candidate.label === 'Insurance'
+    );
+    const today = new Date().toISOString().slice(0, 10);
+    expect(template!.nextDate > today).toBe(true);
+    // monthly spacing preserved
+    expect(template!.nextDate.endsWith('-15')).toBe(true);
+    expect(
+      result.current.data.documents.length - before === generated ||
+        result.current.data.documents.length === before + generated
+    ).toBe(true);
+
+    // second run generates nothing new
+    let again = -1;
+    act(() => {
+      again = result.current.generateRecurringDocuments();
+    });
+    expect(again).toBe(0);
+  });
 });

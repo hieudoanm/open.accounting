@@ -76,6 +76,13 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant handling recurring expenses
+
+> As an accountant, I want monthly recurring payments like rent and insurance
+> templated once and generated as drafts on their due dates — catching up any
+> missed months — so routine postings never depend on memory, while every
+> generated document still passes through approval.
+
 ## Accountant annotating records
 
 > As an accountant, I want to attach notes to any document — including

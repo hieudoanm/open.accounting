@@ -139,6 +139,32 @@ export interface CompanyProfile {
   accountingStandard: 'TT99/2025';
 }
 
+export type RecurringDocumentType = 'receipt' | 'payment' | 'journal';
+
+export interface RecurringTemplateInput {
+  label: string;
+  type: RecurringDocumentType;
+  partyId?: string;
+  description: string;
+  amount: number;
+  debitAccount: string;
+  creditAccount: string;
+  nextDate: string;
+}
+
+export interface RecurringTemplate {
+  id: string;
+  label: string;
+  type: RecurringDocumentType;
+  partyId?: string;
+  description: string;
+  amount: number;
+  debitAccount: string;
+  creditAccount: string;
+  nextDate: string;
+  createdAt: string;
+}
+
 export interface DocumentNote {
   id: string;
   documentId: string;
@@ -159,6 +185,7 @@ export interface WorkspaceData {
   warehouseStocks: WarehouseStock[];
   bankStatementLines: BankStatementLine[];
   notes: DocumentNote[];
+  recurringTemplates: RecurringTemplate[];
 }
 
 export interface DocumentInput {

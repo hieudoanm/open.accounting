@@ -1,5 +1,6 @@
 import { TT99_ACCOUNTS } from './accounts';
 import type {
+  RecurringTemplate,
   DocumentNote,
   Account,
   AccountingDocument,
@@ -2250,6 +2251,102 @@ export function partyStatement(
   };
 }
 
+export function validateRecurringTemplate(
+  data: WorkspaceData,
+  template: Pick<
+    RecurringTemplate,
+    | 'label'
+    | 'type'
+    | 'description'
+    | 'amount'
+    | 'debitAccount'
+    | 'creditAccount'
+    | 'nextDate'
+    | 'partyId'
+  >
+): string[] {
+  const errors: string[] = [];
+  if (template.label.trim().length === 0) {
+    errors.push('Recurring templates require a label.');
+  }
+  if (!['receipt', 'payment', 'journal'].includes(template.type)) {
+    errors.push(
+      'Recurring templates only support receipts, payments and journals.'
+    );
+  }
+  if (!Number.isInteger(template.amount) || template.amount <= 0) {
+    errors.push('Recurring amounts must be positive integer dong.');
+  }
+  const accountCodes = new Set(data.accounts.map((account) => account.code));
+  if (!accountCodes.has(template.debitAccount)) {
+    errors.push('Debit account must exist in the chart of accounts.');
+  }
+  if (!accountCodes.has(template.creditAccount)) {
+    errors.push('Credit account must exist in the chart of accounts.');
+  }
+  if (template.debitAccount === template.creditAccount) {
+    errors.push('Debit and credit accounts must differ.');
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(template.nextDate)) {
+    errors.push('Next date must be an ISO date.');
+  }
+  if (
+    template.partyId &&
+    !data.parties.some((party) => party.id === template.partyId)
+  ) {
+    errors.push('Party must exist.');
+  }
+  return errors;
+}
+
+export function dueRecurringTemplates(
+  data: WorkspaceData,
+  asOf: string
+): RecurringTemplate[] {
+  return data.recurringTemplates
+    .filter((template) => template.nextDate <= asOf)
+    .sort((left, right) => left.nextDate.localeCompare(right.nextDate));
+}
+
+export function recurringDocumentInput(
+  template: RecurringTemplate,
+  date: string
+): DocumentInput {
+  return {
+    type: template.type,
+    number: `REC-${date.slice(0, 7)}-${template.id.slice(-4).toUpperCase()}`,
+    date,
+    partyId: template.partyId,
+    description: `${template.label} — ${template.description}`.trim(),
+    entries: [
+      {
+        id: 'line-debit',
+        accountCode: template.debitAccount,
+        debit: template.amount,
+        credit: 0,
+        memo: template.label,
+      },
+      {
+        id: 'line-credit',
+        accountCode: template.creditAccount,
+        debit: 0,
+        credit: template.amount,
+        memo: template.label,
+      },
+    ],
+  };
+}
+
+export function advanceRecurringDate(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month, 1));
+  const lastDay = new Date(
+    Date.UTC(next.getUTCFullYear(), next.getUTCMonth() + 1, 0)
+  ).getUTCDate();
+  next.setUTCDate(Math.min(day, lastDay));
+  return next.toISOString().slice(0, 10);
+}
+
 export function documentNotes(
   data: WorkspaceData,
   documentId: string
@@ -3075,6 +3172,9 @@ export function normalizeWorkspaceData(data: WorkspaceData): WorkspaceData {
     ? data.bankStatementLines
     : [];
   const notes = Array.isArray(data.notes) ? data.notes : [];
+  const recurringTemplates = Array.isArray(data.recurringTemplates)
+    ? data.recurringTemplates
+    : [];
   const accountCodes = new Set(data.accounts.map((account) => account.code));
   const accounts = [
     ...data.accounts,
@@ -3092,6 +3192,7 @@ export function normalizeWorkspaceData(data: WorkspaceData): WorkspaceData {
     warehouseStocks,
     bankStatementLines,
     notes,
+    recurringTemplates,
   };
 }
 

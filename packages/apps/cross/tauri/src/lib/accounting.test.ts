@@ -25,6 +25,10 @@ import {
   invoiceCorrectionGrossAmount,
   invoiceSettlementRows,
   documentNotes,
+  advanceRecurringDate,
+  dueRecurringTemplates,
+  recurringDocumentInput,
+  validateRecurringTemplate,
   validateDocumentNote,
   isWorkspaceData,
   monthlyDepreciation,
@@ -634,6 +638,96 @@ describe('document notes', () => {
       data as unknown as ReturnType<typeof createSeedWorkspace>
     );
     expect(normalized.notes).toEqual([]);
+  });
+});
+
+describe('recurring templates', () => {
+  const templateInput = {
+    label: 'Office rent',
+    type: 'payment' as const,
+    description: 'Monthly lease',
+    amount: 25_000_000,
+    debitAccount: '642',
+    creditAccount: '112',
+    nextDate: '2026-12-05',
+  };
+
+  it('validates template inputs', () => {
+    const data = createSeedWorkspace();
+    expect(validateRecurringTemplate(data, templateInput)).toEqual([]);
+    expect(
+      validateRecurringTemplate(data, { ...templateInput, label: ' ' }).join(
+        ' '
+      )
+    ).toContain('label');
+    expect(
+      validateRecurringTemplate(data, { ...templateInput, amount: 0 }).join(' ')
+    ).toContain('positive integer');
+    expect(
+      validateRecurringTemplate(data, {
+        ...templateInput,
+        debitAccount: '999',
+      }).join(' ')
+    ).toContain('chart of accounts');
+    expect(
+      validateRecurringTemplate(data, {
+        ...templateInput,
+        creditAccount: '642',
+      }).join(' ')
+    ).toContain('differ');
+    expect(
+      validateRecurringTemplate(data, {
+        ...templateInput,
+        partyId: 'missing',
+      }).join(' ')
+    ).toContain('Party');
+  });
+
+  it('builds balanced two-entry document inputs', () => {
+    const data = createSeedWorkspace();
+    const template = {
+      id: 'recurring-x',
+      ...templateInput,
+      createdAt: '2026-12-01T00:00:00Z',
+    };
+    const input = recurringDocumentInput(template, '2026-12-05');
+    expect(input.type).toBe('payment');
+    expect(input.number).toBe('REC-2026-12-NG-X');
+    expect(input.entries).toHaveLength(2);
+    expect(input.entries[0]).toMatchObject({
+      accountCode: '642',
+      debit: 25_000_000,
+      credit: 0,
+    });
+    expect(input.entries[1]).toMatchObject({
+      accountCode: '112',
+      debit: 0,
+      credit: 25_000_000,
+    });
+    expect(validateDocument(input, data.accounts)).toEqual([]);
+  });
+
+  it('finds due templates ordered by next date', () => {
+    const data = createSeedWorkspace();
+    expect(dueRecurringTemplates(data, '2026-12-31')).toEqual([]);
+    expect(
+      dueRecurringTemplates(data, '2027-01-05').map((template) => template.id)
+    ).toEqual(['recurring-rent']);
+  });
+
+  it('advances dates month by month clamping to month end', () => {
+    expect(advanceRecurringDate('2026-01-31')).toBe('2026-02-28');
+    expect(advanceRecurringDate('2026-12-05')).toBe('2027-01-05');
+    expect(advanceRecurringDate('2024-01-31')).toBe('2024-02-29');
+  });
+
+  it('defaults missing template arrays for legacy workspaces', () => {
+    const data = createSeedWorkspace() as unknown as Record<string, unknown>;
+    delete data.recurringTemplates;
+    const normalized = normalizeWorkspaceData(
+      data as unknown as ReturnType<typeof createSeedWorkspace>
+    );
+    expect(normalized.recurringTemplates).toEqual([]);
   });
 });
 

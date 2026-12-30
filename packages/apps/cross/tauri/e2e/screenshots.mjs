@@ -98,6 +98,23 @@ try {
   await save('02-overview-dark.png');
   await page.getByRole('button', { name: 'Toggle theme' }).click();
 
+  await page.getByRole('button', { name: 'New template' }).click();
+  await page
+    .locator('input[aria-label="Template label"]')
+    .fill('Internet service');
+  await page.locator('input[aria-label="Template amount"]').fill('1500000');
+  await page
+    .locator('input[aria-label="Template description"]')
+    .fill('Monthly ISP bill');
+  await page
+    .locator('input[aria-label="Template next date"]')
+    .fill('2026-12-10');
+  await page.getByRole('button', { name: 'Save template' }).click();
+  await page.waitForTimeout(300);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await save('32-recurring-documents.png');
+  await page.evaluate(() => window.scrollTo(0, 0));
+
   const modules = [
     ['Cash & banking', '03-cash-banking.png'],
     ['Purchasing', '04-purchasing.png'],

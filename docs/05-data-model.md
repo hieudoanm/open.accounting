@@ -98,6 +98,9 @@ key is versioned for future migrations.
   debits
 - Notes are append-only annotation records referencing documents; they never
   alter document content and are allowed on documents in any status
+- Recurring templates are configuration records, not ledger data; generated
+  documents are ordinary drafts validated like any manual document, and
+  template dates advance month-by-month clamped to month end
 - Aging reconstruction is approval-time aware: invoices, corrections and
   settlements approved after the as-of date are excluded, so historical
   month-end positions are reproducible

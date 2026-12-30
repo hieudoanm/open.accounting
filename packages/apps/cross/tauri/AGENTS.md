@@ -46,6 +46,7 @@ Implemented first slice:
 - as-of aging reconstruction with approval-time cutoffs, plus period-scoped
   party statements carrying opening balances forward
 - append-only document notes surfaced in the document detail view
+- monthly recurring document templates generating drafts with due catch-up
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

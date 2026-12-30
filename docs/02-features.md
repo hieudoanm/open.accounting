@@ -63,6 +63,8 @@ Implemented local-first slices:
 - as-of receivable/payable aging reconstruction using approval-time cutoffs
 - period-scoped party account statements with opening-balance carry-forward
 - append-only document notes that annotate records without mutating them
+- monthly recurring document templates that generate drafts on their due
+  dates with missed-month catch-up
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

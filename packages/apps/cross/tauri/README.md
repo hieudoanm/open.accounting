@@ -72,9 +72,9 @@ parties, items and warehouses, and JSON import/export.
 | ---------------------------------------------------------- | ---------------------------------------------------------------- |
 | ![Balance sheet](screenshots/desktop/27-balance-sheet.png) | ![Opening balances](screenshots/desktop/28-opening-balances.png) |
 
-| Inventory transfer form                                                  | Settings with persistence backend                |
-| ------------------------------------------------------------------------ | ------------------------------------------------ |
-| ![Inventory transfer](screenshots/desktop/18-new-inventory-transfer.png) | ![Settings](screenshots/desktop/13-settings.png) |
+| Inventory transfer form                                                  | Settings with persistence backend                | Recurring documents                                                    |
+| ------------------------------------------------------------------------ | ------------------------------------------------ | ---------------------------------------------------------------------- |
+| ![Inventory transfer](screenshots/desktop/18-new-inventory-transfer.png) | ![Settings](screenshots/desktop/13-settings.png) | ![Recurring documents](screenshots/desktop/32-recurring-documents.png) |
 
 | Loading skeleton                                                 | Error state                                            | Empty state                                            |
 | ---------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |

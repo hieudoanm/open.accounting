@@ -492,5 +492,19 @@ export function createSeedWorkspace(): WorkspaceData {
       },
     ],
     notes: [],
+    recurringTemplates: [
+      {
+        id: 'recurring-rent',
+        label: 'Office rent',
+        type: 'payment',
+        partyId: 'supplier-2',
+        description: 'Monthly office lease payment',
+        amount: 25_000_000,
+        debitAccount: '642',
+        creditAccount: '112',
+        nextDate: '2027-01-05',
+        createdAt: '2026-12-01T08:00:00.000Z',
+      },
+    ],
   };
 }

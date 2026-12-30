@@ -123,6 +123,14 @@ The repository is a pnpm/Turborepo monorepo.
       <img src="packages/apps/cross/tauri/screenshots/desktop/20-empty-state.png" alt="Helpful empty states in the inventory module" />
     </td>
   </tr>
+  <tr>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/32-recurring-documents.png" alt="Recurring document templates on the dashboard" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/10-approvals.png" alt="Approval queue with pending documents" />
+    </td>
+  </tr>
 </table>
 
 ### Landing site

@@ -12,7 +12,8 @@
 
 ## Non-functional
 
-- Fully offline-capable: state persists in webview `localStorage`
+- Fully offline-capable: desktop state persists in a native app-data workspace
+  file with browser backup; static browser builds use webview `localStorage`
 - Deterministic accounting calculations — money math in integer minor units
 - Vietnamese-first domain model, English-first codebase and copy
 

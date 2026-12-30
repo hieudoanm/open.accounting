@@ -15,7 +15,9 @@
 
 ## Failure modes
 
-- localStorage schema drift: bump the persistence schema key and write a
-  migration; never silently drop user data
+- workspace schema drift: bump the persistence schema key and write a migration;
+  never silently drop user data. Native files must preserve the portable JSON
+  payload exactly and unreadable files require user-directed import/reset rather
+  than automatic overwriting
 - CI bundle rename mismatches: artifact names are filesystem-safe slugs — never
   template scoped package names into filenames

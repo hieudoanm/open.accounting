@@ -25,8 +25,8 @@ CSV-imported bank-statement reconciliation, warehouse-aware stock movements,
 inventory adjustment and transfer documents, reorder-point purchase suggestions,
 trial balance, income statement, VAT summary, fixed-asset master data, document
 detail drill-down, structured severity/category-filtered offline review findings
-with document drill-down, loading/empty/error state handling, and JSON
-import/export.
+with document drill-down, loading/empty/error state handling, native desktop
+app-data persistence with browser migration/fallback, and JSON import/export.
 
 ## Screenshots
 
@@ -45,6 +45,10 @@ import/export.
 | Stock-aware e-invoice adjustment form                                             | Correction document detail                                                           |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | ![E-invoice adjustment form](screenshots/desktop/21-einvoice-adjustment-form.png) | ![Correction document detail](screenshots/desktop/22-einvoice-adjustment-detail.png) |
+
+| Inventory transfer form                                                  | Settings with persistence backend                |
+| ------------------------------------------------------------------------ | ------------------------------------------------ |
+| ![Inventory transfer](screenshots/desktop/18-new-inventory-transfer.png) | ![Settings](screenshots/desktop/13-settings.png) |
 
 | Loading skeleton                                                 | Error state                                            | Empty state                                            |
 | ---------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |

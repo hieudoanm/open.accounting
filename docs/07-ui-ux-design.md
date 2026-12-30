@@ -31,6 +31,9 @@ Desktop-first workspace layout inside the Tauri shell.
 - AI review is a severity/category-filtered exception workbench rather than a
   chatbot: findings explain the issue, expose linked source-document drill-down
   where available, and state clearly that deterministic assistance never posts
+- Settings expose the active persistence backend, native-file location when
+  available, desktop-shell availability and write-protection state so storage
+  behavior is inspectable rather than hidden
 
 ## Conventions
 

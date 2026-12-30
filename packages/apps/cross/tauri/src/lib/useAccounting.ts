@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   applyInventoryMovement,
@@ -25,6 +25,11 @@ import {
   validateInvoiceSettlement,
   type InvoiceCorrectionInput,
 } from './accounting';
+import {
+  isNativeWorkspaceAvailable,
+  loadNativeWorkspace,
+  saveNativeWorkspace,
+} from './nativeWorkspace';
 import { createSeedWorkspace } from './seed';
 import type {
   AccountingDocument,
@@ -36,8 +41,16 @@ import type {
 
 const STORAGE_KEY = 'open-accounting.workspace.v1';
 
+export interface WorkspacePersistence {
+  backend: 'browser' | 'native';
+  nativeAvailable: boolean;
+  nativePath: string | null;
+  writeBlocked: boolean;
+}
+
 export interface AccountingState {
   hydrated: boolean;
+  persistence: WorkspacePersistence;
   workspaceError: string | null;
   data: WorkspaceData;
   clearWorkspaceError: () => void;
@@ -72,6 +85,20 @@ function parseWorkspace(json: string): WorkspaceData {
   return normalizeWorkspaceData(value);
 }
 
+function readBrowserWorkspace(): {
+  workspace: WorkspaceData | null;
+  unreadable: boolean;
+} {
+  const stored = window.localStorage.getItem(STORAGE_KEY);
+  if (!stored) return { workspace: null, unreadable: false };
+  try {
+    return { workspace: parseWorkspace(stored), unreadable: false };
+  } catch {
+    window.localStorage.removeItem(STORAGE_KEY);
+    return { workspace: null, unreadable: true };
+  }
+}
+
 function invoiceForDocument(document: AccountingDocument): Invoice | null {
   if (
     (document.type !== 'purchaseInvoice' && document.type !== 'salesInvoice') ||
@@ -96,34 +123,107 @@ function invoiceForDocument(document: AccountingDocument): Invoice | null {
 export function useAccounting(): AccountingState {
   const [hydrated, setHydrated] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [persistence, setPersistence] = useState<WorkspacePersistence>({
+    backend: 'browser',
+    nativeAvailable: false,
+    nativePath: null,
+    writeBlocked: false,
+  });
   const [data, setData] = useState<WorkspaceData>(() => createSeedWorkspace());
+  const nativeSaveQueue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let cancelled = false;
-    void Promise.resolve().then(() => {
-      if (cancelled) return;
-      const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (stored) {
+    const hydrate = async () => {
+      const browser = readBrowserWorkspace();
+      let workspace = browser.workspace;
+      let error: string | null = null;
+      let nextPersistence: WorkspacePersistence = {
+        backend: 'browser',
+        nativeAvailable: false,
+        nativePath: null,
+        writeBlocked: false,
+      };
+
+      if (isNativeWorkspaceAvailable()) {
+        nextPersistence = {
+          ...nextPersistence,
+          nativeAvailable: true,
+        };
         try {
-          setData(parseWorkspace(stored));
+          const snapshot = await loadNativeWorkspace();
+          if (cancelled) return;
+          nextPersistence = {
+            ...nextPersistence,
+            backend: 'native',
+            nativePath: snapshot.path,
+          };
+          if (snapshot.content) {
+            try {
+              workspace = parseWorkspace(snapshot.content);
+            } catch {
+              workspace = browser.workspace;
+              error = browser.workspace
+                ? 'The native workspace file is unreadable. The browser backup was opened without overwriting either file; import a valid export or reset the workspace to replace the native file.'
+                : 'The native workspace file is unreadable. The demo ledger was opened without overwriting that file; import a valid export or reset the workspace to replace it.';
+              nextPersistence = {
+                ...nextPersistence,
+                writeBlocked: true,
+              };
+            }
+          }
         } catch {
-          window.localStorage.removeItem(STORAGE_KEY);
-          setWorkspaceError(
-            'The stored local workspace was unreadable, so the demo ledger was restored.'
-          );
+          error =
+            'Native workspace persistence was unavailable, so browser storage is being used for this session.';
         }
       }
+
+      if (!workspace && browser.unreadable && !error) {
+        error =
+          'The stored browser workspace was unreadable, so the demo ledger was restored.';
+      }
+
+      if (cancelled) return;
+      if (workspace) setData(workspace);
+      setPersistence(nextPersistence);
+      setWorkspaceError(error);
       setHydrated(true);
-    });
+    };
+    void hydrate();
     return () => {
       cancelled = true;
     };
   }, []);
 
   useEffect(() => {
-    if (!hydrated) return;
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-  }, [data, hydrated]);
+    if (!hydrated || persistence.writeBlocked) return;
+    const serialized = JSON.stringify(data);
+    window.localStorage.setItem(STORAGE_KEY, serialized);
+    if (persistence.backend !== 'native') return;
+    let cancelled = false;
+    const write = nativeSaveQueue.current.then(async () => {
+      try {
+        const path = await saveNativeWorkspace(serialized);
+        if (!cancelled) {
+          setPersistence((current) =>
+            current.nativePath === path
+              ? current
+              : { ...current, nativePath: path }
+          );
+        }
+      } catch {
+        if (!cancelled) {
+          setWorkspaceError(
+            'The workspace could not be written to the native app-data file. The browser backup was still updated.'
+          );
+        }
+      }
+    });
+    nativeSaveQueue.current = write;
+    return () => {
+      cancelled = true;
+    };
+  }, [data, hydrated, persistence.backend, persistence.writeBlocked]);
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
@@ -562,16 +662,20 @@ export function useAccounting(): AccountingState {
   );
 
   const importWorkspace = useCallback((json: string) => {
-    setData(parseWorkspace(json));
+    const workspace = parseWorkspace(json);
+    setPersistence((current) => ({ ...current, writeBlocked: false }));
+    setData(workspace);
   }, []);
 
   const resetWorkspace = useCallback(() => {
+    setPersistence((current) => ({ ...current, writeBlocked: false }));
     setData(createSeedWorkspace());
     window.localStorage.removeItem(STORAGE_KEY);
   }, []);
 
   return {
     hydrated,
+    persistence,
     workspaceError,
     data,
     clearWorkspaceError,

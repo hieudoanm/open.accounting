@@ -10,7 +10,8 @@ No network API. The specification surface is the internal `src/lib` contract.
 - `vat` — input/output VAT calculation and declaration aggregation
 - `depreciation` — straight-line schedules for fixed assets
 - `reports` — trial balance, income statement, cash flow projections
-- `persistence` — versioned localStorage schema, migration helpers
+- `persistence` — versioned workspace schema, migration helpers and backend
+  selection across native app-data files/browser storage
 
 ## Guarantees
 

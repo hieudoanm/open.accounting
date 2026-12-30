@@ -3194,6 +3194,49 @@ export default function AccountingApp() {
             </button>
           </div>
         </Card>
+        <Card>
+          <h2 className="text-lg font-black">Persistence</h2>
+          <p className="text-base-content/55 mt-1 text-sm">
+            The desktop shell stores the workspace in its native app-data
+            directory and keeps a browser backup. Static browser builds use
+            localStorage only.
+          </p>
+          <dl className="mt-4 space-y-3 text-sm">
+            <div className="flex justify-between gap-3">
+              <dt className="text-base-content/50">Active backend</dt>
+              <dd className="font-semibold">
+                {accounting.persistence.backend === 'native'
+                  ? 'Native app-data file'
+                  : 'Browser localStorage'}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-base-content/50">Desktop shell</dt>
+              <dd className="font-semibold">
+                {accounting.persistence.nativeAvailable
+                  ? 'available'
+                  : 'not running'}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-3">
+              <dt className="text-base-content/50">Write protection</dt>
+              <dd
+                className={cx(
+                  'font-semibold',
+                  accounting.persistence.writeBlocked && 'text-warning'
+                )}>
+                {accounting.persistence.writeBlocked ? 'active' : 'inactive'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-base-content/50">Native file</dt>
+              <dd className="mt-1 font-mono text-xs break-all">
+                {accounting.persistence.nativePath ??
+                  'Not used in this browser build'}
+              </dd>
+            </div>
+          </dl>
+        </Card>
       </div>
     );
   }

@@ -35,6 +35,13 @@
 > cycle-count corrections and stock relocation preserve both warehouse
 > quantities and the accounting ledger.
 
+## Desktop operator trusting local persistence
+
+> As a desktop operator, I want my workspace stored in a native app-data file
+> with migration from the original browser storage and protection against
+> overwriting unreadable data, so that the application remains local-first
+> without depending on webview storage behavior.
+
 ## Operator working through uncertain states
 
 > As an operator, I want clear loading skeletons, helpful empty states and

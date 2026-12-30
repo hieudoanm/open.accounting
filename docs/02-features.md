@@ -47,6 +47,9 @@ Implemented local-first slices:
   fixed-asset register surfaces
 - structured offline review findings grouped by severity and category, with
   source-document drill-down where applicable, plus JSON import/export/reset
+- native desktop workspace persistence through Tauri app-data file commands with
+  synchronized writes, browser-backup migration, write-failure surfacing and
+  static-browser localStorage fallback
 - application-level loading skeletons, empty states and recoverable error
   banners/boundaries
 

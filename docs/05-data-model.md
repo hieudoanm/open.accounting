@@ -1,7 +1,9 @@
 # 05 — Data model
 
-Local-first: entities persist as JSON in webview `localStorage`, versioned by a
-schema key for future migrations.
+Local-first: entities persist as a portable JSON workspace. Desktop builds store
+that workspace in the native Tauri app-data file while maintaining a browser
+backup; static browser builds persist it in webview `localStorage`. The schema
+key is versioned for future migrations.
 
 ## Core entities
 
@@ -78,5 +80,9 @@ schema key for future migrations.
   document can match at most one statement line; matches require the same signed
   integer cash amount. Statement CSV imports use date, reference, description
   and signed integer amount columns, and invalid files are rejected atomically
+- Native persistence must preserve the exact portable JSON workspace, migrate an
+  existing browser workspace on first desktop launch, avoid overwriting an
+  unreadable native file unless the user imports or resets, and surface write
+  failures rather than silently dropping data
 - Offline review findings are derived, never persisted or posted: they must link
   to source entities where possible and be reproducible from workspace data

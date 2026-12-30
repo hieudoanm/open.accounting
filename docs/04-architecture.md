@@ -13,7 +13,9 @@ pnpm/turbo monorepo, static everywhere.
 ## Data flow
 
 ```
-user input ──► src/lib (pure accounting logic) ──► localStorage (persistence)
+user input ──► src/lib (pure accounting logic) ──► persistence adapter
+                   │                                    ├─► Tauri app-data file
+                   │                                    └─► localStorage backup
                    │
                    └──► report renderers (presentational components)
 ```
@@ -23,6 +25,7 @@ degrade gracefully to offline behaviour.
 
 ## Conventions
 
-- The Tauri shell is thin — no business logic in Rust
+- The Tauri shell is thin — Rust owns only native workspace-file persistence
+  commands, not accounting business logic
 - Money math in integer minor units inside `src/lib`; formatting at the edge
 - `cargo check/fmt/clippy` gate Rust changes; pnpm gates cover the rest

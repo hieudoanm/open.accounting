@@ -21,6 +21,7 @@
     "build:desktop": "tauri build"
   },
   "dependencies": {
+    "@tauri-apps/api": "2.13.0",
     "daisyui": "5.8.3",
     "next": "16.5.3",
     "react": "19.3.1",

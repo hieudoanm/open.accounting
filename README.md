@@ -57,7 +57,10 @@ The repository is a pnpm/Turborepo monorepo.
     </td>
   </tr>
   <tr>
-    <td colspan="2">
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/13-settings.png" alt="Settings showing native persistence backend state" />
+    </td>
+    <td>
       <img src="packages/apps/cross/tauri/screenshots/desktop/20-empty-state.png" alt="Helpful empty states in the inventory module" />
     </td>
   </tr>

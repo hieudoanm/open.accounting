@@ -5,6 +5,8 @@
 - `src/lib` units are pure and unit-tested — balancing invariants, VAT rounding,
   depreciation schedules get property-style coverage
 - Posted-document immutability and state transitions tested as behaviour
+- Persistence selection, browser-to-native migration, write blocking and
+  native-file round trips tested as behaviour
 
 ## UI
 

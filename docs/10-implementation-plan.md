@@ -40,10 +40,15 @@
   categories, category filtering, source-document drill-down and deterministic
   checks across workflow rules, inventory reconciliation, cash balances, bank
   reconciliation, aging, VAT rates and e-invoice/source consistency
+- Native desktop workspace persistence through Tauri commands with durable
+  app-data file writes, browser-storage migration and fallback, write blocking
+  for unreadable native data, settings visibility and hook/Rust coverage
 
 ## Next
 
-1. Native backend persistence once the local-first product model stabilizes
+1. Richer native workspace operations: multiple workspaces, explicit file
+   locations, backup/restore management and relational storage if the portable
+   JSON model outgrows a single document
 
 ## Principles
 

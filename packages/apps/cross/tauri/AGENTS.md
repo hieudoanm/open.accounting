@@ -31,7 +31,8 @@ Implemented first slice:
 - trial balance, income statement, VAT, cash and inventory positions
 - document detail drill-down, fixed asset, tax and structured offline review
   surfaces
-- JSON export/import/reset persistence in browser/webview `localStorage`
+- JSON export/import/reset plus native app-data file persistence through Tauri
+  commands, with browser/webview `localStorage` backup and static fallback
 
 Later modules should follow `docs/10-implementation-plan.md` and remain vertical
 slices. Approved documents are immutable; corrections are new documents.

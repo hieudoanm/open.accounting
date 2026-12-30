@@ -28,6 +28,8 @@ export type DocumentType =
   | 'salesInvoice'
   | 'inventoryAdjustment'
   | 'inventoryTransfer'
+  | 'invoiceAdjustment'
+  | 'invoiceCancellation'
   | 'journal';
 
 export type DocumentStatus =
@@ -37,6 +39,8 @@ export type EInvoiceState =
   'notApplicable' | 'draft' | 'issued' | 'cancelled' | 'adjusted';
 
 export type InventoryAdjustmentDirection = 'increase' | 'decrease';
+
+export type InvoiceCorrectionDirection = 'increase' | 'decrease';
 
 export interface Entry {
   id: string;
@@ -62,6 +66,8 @@ export interface AccountingDocument {
   adjustmentDirection?: InventoryAdjustmentDirection;
   settlementInvoiceId?: string;
   fixedAssetId?: string;
+  correctedInvoiceId?: string;
+  correctionDirection?: InvoiceCorrectionDirection;
   entries: Entry[];
   createdAt: string;
   approvedAt?: string;
@@ -155,5 +161,7 @@ export interface DocumentInput {
   adjustmentDirection?: InventoryAdjustmentDirection;
   settlementInvoiceId?: string;
   fixedAssetId?: string;
+  correctedInvoiceId?: string;
+  correctionDirection?: InvoiceCorrectionDirection;
   entries: Entry[];
 }

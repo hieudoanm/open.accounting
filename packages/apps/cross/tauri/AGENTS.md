@@ -14,6 +14,9 @@ Implemented first slice:
 - draft → pending approval → approved/cancelled document workflow
 - cash movement summaries, purchasing and sales document workflows
 - invoice VAT splitting and linked e-invoice lifecycle transitions
+- linked e-invoice adjustment/cancellation correction documents with exact
+  VAT-shape validation, settlement-aware reduction limits and effective invoice
+  amounts
 - invoice-linked settlement allocation, receivable/payable aging and direct
   cash-flow summaries
 - fixed-asset depreciation journal generation and approval-driven useful-life

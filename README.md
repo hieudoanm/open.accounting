@@ -45,6 +45,14 @@ The repository is a pnpm/Turborepo monorepo.
       <img src="packages/apps/cross/tauri/screenshots/desktop/18-new-inventory-transfer.png" alt="Warehouse transfer document form" />
     </td>
     <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/21-einvoice-adjustment-form.png" alt="Linked e-invoice adjustment form" />
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/22-einvoice-adjustment-detail.png" alt="Invoice correction document detail" />
+    </td>
+    <td>
       <img src="packages/apps/cross/tauri/screenshots/desktop/20-empty-state.png" alt="Helpful empty states in the inventory module" />
     </td>
   </tr>

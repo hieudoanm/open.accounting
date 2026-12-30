@@ -8,13 +8,18 @@ schema key for future migrations.
 - **Account** — TT99/2025 chart of accounts entry: code, name, category (asset,
   liability, equity, revenue, expense), normal balance side
 - **Document** — a business document (receipt, payment, purchase invoice, sales
-  invoice, inventory adjustment, inventory transfer, manual journal) with status
-  (draft, pending approval, approved, cancelled) and e-invoice lifecycle state
-  where applicable; receipts and payments can reference the invoice they settle;
-  depreciation journals can reference their fixed asset; stock-moving documents
-  can reference their warehouse; transfers also reference a target warehouse
-- **Invoice** — a linked inbound/outbound e-invoice record carrying net and VAT
-  amounts, lifecycle state and optional source-document reference
+  invoice, inventory adjustment, inventory transfer, invoice adjustment, invoice
+  cancellation, manual journal) with status (draft, pending approval, approved,
+  cancelled) and e-invoice lifecycle state where applicable; receipts and
+  payments can reference the invoice they settle; depreciation journals can
+  reference their fixed asset; stock-moving documents can reference their
+  warehouse; transfers also reference a target warehouse; invoice corrections
+  reference their corrected invoice and, for adjustments, an increase/decrease
+  direction
+- **Invoice** — a linked inbound/outbound e-invoice record carrying original net
+  and VAT amounts, lifecycle state and optional source-document reference;
+  effective amounts derive from those original amounts plus approved linked
+  corrections
 - **Entry** — double-entry posting lines: account, debit/credit amounts in
   integer minor units (VND has no minor unit in practice — integer đồng)
 - **Party** — customers and suppliers with tax codes
@@ -34,8 +39,19 @@ schema key for future migrations.
   receivable/payable control account, and may not exceed the remaining open
   balance after other approved settlements; mixed cash documents allocate only
   the amount posted to that control account
-- Open receivable/payable balances derive from approved source invoices minus
-  approved linked settlements; draft and pending documents never affect them
+- Open receivable/payable balances derive from effective approved source invoice
+  amounts minus approved linked settlements; draft and pending documents never
+  affect them
+- Invoice corrections require an issued source invoice backed by an approved,
+  non-stock-moving source document with a standard VAT posting shape. Their
+  entries must exactly reverse (decrease/cancel) or repeat (increase) that shape
+  using proportional integer net/VAT allocation
+- Cancellation corrections apply to the full original invoice gross amount and
+  may be created only for issued invoices; adjustment corrections may increase
+  or decrease issued or already-adjusted invoices. A decrease may not reduce the
+  effective invoice balance below the amount already settled
+- Source invoices become adjusted or cancelled only when the linked correction
+  document is approved; the source accounting document remains immutable
 - A fixed asset may have at most one non-cancelled depreciation journal per
   month; approving that journal increments elapsed useful life by one month
 - Warehouse stock may not become negative; sales and decrease adjustments check

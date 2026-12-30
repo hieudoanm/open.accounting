@@ -12,6 +12,13 @@
 > supplier invoices with over-settlement prevention, so that receivable and
 > payable balances remain trustworthy.
 
+## Accountant correcting issued invoices
+
+> As an accountant, I want issued e-invoice adjustments and cancellations to be
+> posted as reviewed correction documents linked to their source invoices, so
+> that approved ledger history remains immutable while VAT, receivable and
+> payable balances stay correct.
+
 ## Accountant reconciling the bank
 
 > As an accountant, I want manually captured or CSV-imported bank statement

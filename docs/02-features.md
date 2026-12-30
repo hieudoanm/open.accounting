@@ -21,8 +21,10 @@ Implemented local-first slices:
 - draft → pending approval → approved/cancelled workflows
 - cash movement summaries, cash/bank positions and document detail drill-down
 - purchase and sales invoices with integer VAT splitting
-- linked e-invoice records with draft → issued/registered → adjusted/cancelled
-  lifecycle controls
+- linked e-invoice records with draft issuance/registration plus approved
+  adjustment and cancellation correction documents for non-stock-moving
+  invoices; corrections preserve VAT proportions, protect settled balances and
+  update effective receivable/payable amounts only after approval
 - stock-linked invoices that move inventory on approval, including
   weighted-average purchase cost and sales stock checks
 - receipt/payment allocation to open customer and supplier invoices, including

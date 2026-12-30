@@ -2,11 +2,13 @@ import type {
   Account,
   AccountingDocument,
   BankStatementLine,
+  DocumentInput,
   DocumentStatus,
   EInvoiceState,
   Entry,
   FixedAsset,
   Invoice,
+  InvoiceCorrectionDirection,
   Item,
   Warehouse,
   WarehouseStock,
@@ -578,6 +580,17 @@ export function taxSummary(data: WorkspaceData): TaxSummary {
         summary.inputVat += amounts.vat;
         summary.netInput += amounts.net;
       }
+      if (isInvoiceCorrectionDocument(document)) {
+        const correction = signedInvoiceCorrectionAmounts(data, document);
+        if (correction?.direction === 'outbound') {
+          summary.outputVat += correction.vat;
+          summary.netOutput += correction.net;
+        }
+        if (correction?.direction === 'inbound') {
+          summary.inputVat += correction.vat;
+          summary.netInput += correction.net;
+        }
+      }
       summary.vatPayable = summary.outputVat - summary.inputVat;
       return summary;
     },
@@ -1023,6 +1036,476 @@ export function documentSettlementAmount(
   return sumEntries(document.entries).debit;
 }
 
+export function isInvoiceCorrectionDocument(
+  document: Pick<AccountingDocument, 'type'>
+): boolean {
+  return (
+    document.type === 'invoiceAdjustment' ||
+    document.type === 'invoiceCancellation'
+  );
+}
+
+export interface InvoiceCorrectionInput {
+  invoiceId: string;
+  kind: 'adjustment' | 'cancellation';
+  number: string;
+  date: string;
+  description: string;
+  correctionDirection?: InvoiceCorrectionDirection;
+  grossAmount?: number;
+}
+
+interface InvoicePostingShape {
+  sourceDocument: AccountingDocument;
+  controlAccount: string;
+  netAccount: string;
+  vatAccount: '3331' | '33311';
+}
+
+function invoicePostingShape(
+  data: WorkspaceData,
+  invoice: Invoice
+): { shape?: InvoicePostingShape; errors: string[] } {
+  const errors: string[] = [];
+  const sourceDocument = data.documents.find(
+    (document) => document.id === invoice.documentId
+  );
+  if (!sourceDocument) {
+    return { errors: ['Corrected invoice source document was not found.'] };
+  }
+  if (sourceDocument.status !== 'approved') {
+    errors.push('Corrected invoice source documents must be approved.');
+  }
+  const expectedType =
+    invoice.direction === 'outbound' ? 'salesInvoice' : 'purchaseInvoice';
+  if (sourceDocument.type !== expectedType) {
+    errors.push(
+      'Corrected invoice direction does not match its source document.'
+    );
+  }
+  if (sourceDocument.itemSku) {
+    errors.push(
+      'Stock-moving invoices cannot be corrected by financial e-invoice documents yet.'
+    );
+  }
+  if (errors.length > 0) return { errors };
+
+  const grossAmount = invoice.netAmount + invoice.vatAmount;
+  const controlAccount = invoice.direction === 'outbound' ? '131' : '331';
+  const vatAccount = invoice.direction === 'outbound' ? '3331' : '33311';
+  const activeEntries = sourceDocument.entries.filter(
+    (entry) => entry.debit + entry.credit > 0
+  );
+  const isControl = (entry: Entry) => {
+    if (entry.accountCode !== controlAccount) return false;
+    return invoice.direction === 'outbound'
+      ? entry.debit === grossAmount && entry.credit === 0
+      : entry.credit === grossAmount && entry.debit === 0;
+  };
+  const isVat = (entry: Entry) => {
+    if (entry.accountCode !== vatAccount) return false;
+    return invoice.direction === 'outbound'
+      ? entry.credit === invoice.vatAmount && entry.debit === 0
+      : entry.debit === invoice.vatAmount && entry.credit === 0;
+  };
+  const controlEntries = activeEntries.filter(isControl);
+  const vatEntries = activeEntries.filter(isVat);
+  const netEntries = activeEntries.filter(
+    (entry) => !isControl(entry) && !isVat(entry)
+  );
+  const netEntryAmount = (entry: Entry) =>
+    invoice.direction === 'outbound' ? entry.credit : entry.debit;
+  if (
+    controlEntries.length !== 1 ||
+    netEntries.length !== 1 ||
+    netEntryAmount(netEntries[0]) !== invoice.netAmount ||
+    (invoice.vatAmount > 0 && vatEntries.length !== 1) ||
+    (invoice.vatAmount === 0 && vatEntries.length !== 0) ||
+    activeEntries.length !==
+      controlEntries.length + netEntries.length + vatEntries.length
+  ) {
+    errors.push(
+      `Invoice ${invoice.number} does not have a supported standard VAT posting shape.`
+    );
+    return { errors };
+  }
+  const netEntry = netEntries[0];
+  const validNetDirection =
+    invoice.direction === 'outbound'
+      ? netEntry.credit === invoice.netAmount && netEntry.debit === 0
+      : netEntry.debit === invoice.netAmount && netEntry.credit === 0;
+  if (!validNetDirection) {
+    errors.push(
+      `Invoice ${invoice.number} does not have a supported standard VAT posting shape.`
+    );
+    return { errors };
+  }
+  return {
+    shape: {
+      sourceDocument,
+      controlAccount,
+      netAccount: netEntry.accountCode,
+      vatAccount,
+    },
+    errors: [],
+  };
+}
+
+function invoiceCorrectionEntries(
+  invoice: Invoice,
+  shape: InvoicePostingShape,
+  kind: InvoiceCorrectionInput['kind'],
+  correctionDirection: InvoiceCorrectionDirection | undefined,
+  grossAmount: number,
+  memo: string
+): Entry[] {
+  const originalGross = invoice.netAmount + invoice.vatAmount;
+  const netAmount = Math.round(
+    (grossAmount * invoice.netAmount) / originalGross
+  );
+  const vatAmount = grossAmount - netAmount;
+  const reversing =
+    kind === 'cancellation' || correctionDirection === 'decrease';
+  const description = memo || `Correction for ${invoice.number}`;
+  const entries: Entry[] = [];
+  const push = (
+    id: string,
+    accountCode: string,
+    debit: number,
+    credit: number,
+    entryMemo: string
+  ) => {
+    if (debit + credit > 0) {
+      entries.push({ id, accountCode, debit, credit, memo: entryMemo });
+    }
+  };
+  if (invoice.direction === 'outbound') {
+    if (reversing) {
+      push('correction-revenue', shape.netAccount, netAmount, 0, description);
+      push(
+        'correction-vat',
+        shape.vatAccount,
+        vatAmount,
+        0,
+        'Output VAT reversal'
+      );
+      push(
+        'correction-receivable',
+        shape.controlAccount,
+        0,
+        grossAmount,
+        `Receivable correction for ${invoice.number}`
+      );
+    } else {
+      push(
+        'correction-receivable',
+        shape.controlAccount,
+        grossAmount,
+        0,
+        `Receivable increase for ${invoice.number}`
+      );
+      push('correction-revenue', shape.netAccount, 0, netAmount, description);
+      push(
+        'correction-vat',
+        shape.vatAccount,
+        0,
+        vatAmount,
+        'Additional output VAT'
+      );
+    }
+  } else if (reversing) {
+    push(
+      'correction-payable',
+      shape.controlAccount,
+      grossAmount,
+      0,
+      `Payable correction for ${invoice.number}`
+    );
+    push('correction-expense', shape.netAccount, 0, netAmount, description);
+    push(
+      'correction-vat',
+      shape.vatAccount,
+      0,
+      vatAmount,
+      'Input VAT reversal'
+    );
+  } else {
+    push('correction-expense', shape.netAccount, netAmount, 0, description);
+    push(
+      'correction-vat',
+      shape.vatAccount,
+      vatAmount,
+      0,
+      'Additional input VAT'
+    );
+    push(
+      'correction-payable',
+      shape.controlAccount,
+      0,
+      grossAmount,
+      `Payable increase for ${invoice.number}`
+    );
+  }
+  return entries;
+}
+
+export function buildInvoiceCorrectionDocumentInput(
+  data: WorkspaceData,
+  input: InvoiceCorrectionInput
+): DocumentInput {
+  const invoice = data.invoices.find(
+    (candidate) => candidate.id === input.invoiceId
+  );
+  if (!invoice) throw new Error('Corrected invoice was not found.');
+  const { shape, errors } = invoicePostingShape(data, invoice);
+  if (!shape) throw new Error(errors.join(' '));
+  const correctionDirection =
+    input.kind === 'cancellation'
+      ? 'decrease'
+      : (input.correctionDirection ?? 'decrease');
+  const grossAmount =
+    input.kind === 'cancellation'
+      ? invoice.netAmount + invoice.vatAmount
+      : (input.grossAmount ?? Number.NaN);
+  if (!Number.isInteger(grossAmount) || grossAmount <= 0) {
+    throw new Error(
+      'Invoice adjustments need a positive integer gross amount.'
+    );
+  }
+  const type =
+    input.kind === 'cancellation' ? 'invoiceCancellation' : 'invoiceAdjustment';
+  return {
+    type,
+    number: input.number,
+    date: input.date,
+    partyId: invoice.partyId,
+    description: input.description,
+    correctedInvoiceId: invoice.id,
+    correctionDirection,
+    entries: invoiceCorrectionEntries(
+      invoice,
+      shape,
+      input.kind,
+      correctionDirection,
+      grossAmount,
+      input.description
+    ),
+  };
+}
+
+export function invoiceCorrectionTotals(
+  data: WorkspaceData,
+  invoice: Invoice,
+  excludeDocumentId?: string
+): { increaseGross: number; decreaseGross: number; cancelled: boolean } {
+  return data.documents.reduce<{
+    increaseGross: number;
+    decreaseGross: number;
+    cancelled: boolean;
+  }>(
+    (totals, document) => {
+      if (
+        document.id === excludeDocumentId ||
+        document.status !== 'approved' ||
+        document.correctedInvoiceId !== invoice.id ||
+        !isInvoiceCorrectionDocument(document)
+      ) {
+        return totals;
+      }
+      const amount = sumEntries(document.entries).debit;
+      if (
+        document.type === 'invoiceCancellation' ||
+        document.correctionDirection === 'decrease'
+      ) {
+        totals.decreaseGross += amount;
+      } else {
+        totals.increaseGross += amount;
+      }
+      if (document.type === 'invoiceCancellation') totals.cancelled = true;
+      return totals;
+    },
+    { increaseGross: 0, decreaseGross: 0, cancelled: false }
+  );
+}
+
+export function effectiveInvoiceAmounts(
+  data: WorkspaceData,
+  invoice: Invoice,
+  excludeDocumentId?: string
+): { net: number; vat: number; gross: number } {
+  const corrections = invoiceCorrectionTotals(data, invoice, excludeDocumentId);
+  if (corrections.cancelled) return { net: 0, vat: 0, gross: 0 };
+  const signed = data.documents.reduce(
+    (totals, document) => {
+      if (
+        document.id === excludeDocumentId ||
+        document.status !== 'approved' ||
+        document.correctedInvoiceId !== invoice.id
+      ) {
+        return totals;
+      }
+      const amounts = signedInvoiceCorrectionAmounts(data, document);
+      if (!amounts) return totals;
+      totals.net += amounts.net;
+      totals.vat += amounts.vat;
+      return totals;
+    },
+    { net: 0, vat: 0 }
+  );
+  const net = Math.max(invoice.netAmount + signed.net, 0);
+  const vat = Math.max(invoice.vatAmount + signed.vat, 0);
+  return { net, vat, gross: net + vat };
+}
+
+export function effectiveInvoiceGross(
+  data: WorkspaceData,
+  invoice: Invoice,
+  excludeDocumentId?: string
+): number {
+  return effectiveInvoiceAmounts(data, invoice, excludeDocumentId).gross;
+}
+
+export function approvedInvoiceSettlementAmount(
+  data: WorkspaceData,
+  invoice: Invoice,
+  excludeDocumentId?: string
+): number {
+  return data.documents
+    .filter(
+      (document) =>
+        document.id !== excludeDocumentId &&
+        document.status === 'approved' &&
+        document.settlementInvoiceId === invoice.id
+    )
+    .reduce((total, document) => total + documentSettlementAmount(document), 0);
+}
+
+function postingFingerprint(entries: Entry[]): string[] {
+  return entries
+    .filter((entry) => entry.debit + entry.credit > 0)
+    .map((entry) => [entry.accountCode, entry.debit, entry.credit].join(':'))
+    .sort();
+}
+
+export function validateInvoiceCorrection(
+  data: WorkspaceData,
+  document: Pick<
+    AccountingDocument,
+    'type' | 'entries' | 'correctedInvoiceId' | 'correctionDirection'
+  >,
+  excludeDocumentId?: string
+): string[] {
+  if (!isInvoiceCorrectionDocument(document)) return [];
+  const errors: string[] = [];
+  const invoice = data.invoices.find(
+    (candidate) => candidate.id === document.correctedInvoiceId
+  );
+  if (!invoice) {
+    return ['Invoice corrections require a linked source invoice.'];
+  }
+  const { shape, errors: shapeErrors } = invoicePostingShape(data, invoice);
+  errors.push(...shapeErrors);
+  if (document.type === 'invoiceCancellation') {
+    if (invoice.state !== 'issued') {
+      errors.push('Only issued e-invoices can be cancelled by correction.');
+    }
+  } else if (invoice.state !== 'issued' && invoice.state !== 'adjusted') {
+    errors.push('Only issued or adjusted e-invoices can be adjusted.');
+  }
+  if (
+    document.type === 'invoiceAdjustment' &&
+    document.correctionDirection !== 'increase' &&
+    document.correctionDirection !== 'decrease'
+  ) {
+    errors.push(
+      'Invoice adjustments require an increase or decrease direction.'
+    );
+  }
+  const grossAmount = sumEntries(document.entries).debit;
+  if (!Number.isInteger(grossAmount) || grossAmount <= 0) {
+    errors.push('Invoice corrections need a positive integer gross amount.');
+  }
+  if (!shape || errors.length > 0) return [...new Set(errors)];
+
+  const kind =
+    document.type === 'invoiceCancellation' ? 'cancellation' : 'adjustment';
+  const direction =
+    kind === 'cancellation' ? 'decrease' : document.correctionDirection;
+  const expectedEntries = invoiceCorrectionEntries(
+    invoice,
+    shape,
+    kind,
+    direction,
+    grossAmount,
+    ''
+  );
+  const actual = postingFingerprint(document.entries);
+  const expected = postingFingerprint(expectedEntries);
+  if (
+    actual.length !== expected.length ||
+    actual.some((entry, index) => entry !== expected[index])
+  ) {
+    errors.push(
+      'Invoice correction postings must exactly reverse or repeat the source invoice VAT posting shape.'
+    );
+  }
+
+  const decreaseAmount =
+    kind === 'cancellation' || direction === 'decrease' ? grossAmount : 0;
+  if (decreaseAmount > 0) {
+    const effectiveBefore = effectiveInvoiceGross(
+      data,
+      invoice,
+      excludeDocumentId
+    );
+    const settledAmount = approvedInvoiceSettlementAmount(
+      data,
+      invoice,
+      excludeDocumentId
+    );
+    const reducibleAmount = Math.max(effectiveBefore - settledAmount, 0);
+    if (decreaseAmount > reducibleAmount) {
+      errors.push(
+        `Invoice correction exceeds the unsettled correctable balance of ${formatVnd(reducibleAmount)}.`
+      );
+    }
+  }
+  return [...new Set(errors)];
+}
+
+export function signedInvoiceCorrectionAmounts(
+  data: WorkspaceData,
+  document: Pick<
+    AccountingDocument,
+    'type' | 'entries' | 'correctedInvoiceId' | 'correctionDirection'
+  >
+): {
+  direction: Invoice['direction'];
+  net: number;
+  vat: number;
+} | null {
+  if (!isInvoiceCorrectionDocument(document)) return null;
+  const invoice = data.invoices.find(
+    (candidate) => candidate.id === document.correctedInvoiceId
+  );
+  if (!invoice) return null;
+  const gross = sumEntries(document.entries).debit;
+  const vatAccount = invoice.direction === 'outbound' ? '3331' : '33311';
+  const vatMagnitude = document.entries
+    .filter((entry) => entry.accountCode === vatAccount)
+    .reduce((total, entry) => total + entry.debit + entry.credit, 0);
+  const sign =
+    document.type === 'invoiceCancellation' ||
+    document.correctionDirection === 'decrease'
+      ? -1
+      : 1;
+  return {
+    direction: invoice.direction,
+    net: sign * (gross - vatMagnitude),
+    vat: sign * vatMagnitude,
+  };
+}
+
 export function invoiceAgingBucket(ageDays: number): InvoiceAgingBucket {
   if (ageDays <= 30) return '0-30';
   if (ageDays <= 60) return '31-60';
@@ -1057,17 +1540,8 @@ export function invoiceSettlementRows(
     if (!sourceDocument || !approvedInvoiceDocuments.has(sourceDocument.id)) {
       return [];
     }
-    const grossAmount = invoice.netAmount + invoice.vatAmount;
-    const settledAmount = data.documents
-      .filter(
-        (document) =>
-          document.status === 'approved' &&
-          document.settlementInvoiceId === invoice.id
-      )
-      .reduce(
-        (total, document) => total + documentSettlementAmount(document),
-        0
-      );
+    const grossAmount = effectiveInvoiceGross(data, invoice);
+    const settledAmount = approvedInvoiceSettlementAmount(data, invoice);
     const outstandingAmount = Math.max(grossAmount - settledAmount, 0);
     const ageDays = invoiceAgeDays(invoice.date, asOf);
     return [
@@ -1133,18 +1607,13 @@ export function validateInvoiceSettlement(
     errors.push('Settlement party must match the invoice party.');
   }
   const amount = documentSettlementAmount(document);
-  const settledElsewhere = data.documents
-    .filter(
-      (candidate) =>
-        candidate.id !== excludeDocumentId &&
-        candidate.status === 'approved' &&
-        candidate.settlementInvoiceId === invoice.id
-    )
-    .reduce(
-      (total, candidate) => total + documentSettlementAmount(candidate),
-      0
-    );
-  const outstanding = invoice.netAmount + invoice.vatAmount - settledElsewhere;
+  const settledElsewhere = approvedInvoiceSettlementAmount(
+    data,
+    invoice,
+    excludeDocumentId
+  );
+  const outstanding =
+    effectiveInvoiceGross(data, invoice, excludeDocumentId) - settledElsewhere;
   if (amount > outstanding) {
     errors.push(
       `Settlement exceeds the open invoice balance of ${formatVnd(outstanding)}.`
@@ -1245,7 +1714,6 @@ export function canTransitionEInvoice(
   next: EInvoiceState
 ): boolean {
   if (status === 'draft') return next === 'issued' || next === 'cancelled';
-  if (status === 'issued') return next === 'adjusted' || next === 'cancelled';
   return false;
 }
 

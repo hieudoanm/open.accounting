@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
   applyInventoryMovement,
   bankStatementMatchSuggestions,
+  buildInvoiceCorrectionDocumentInput,
   canTransition,
   canTransitionEInvoice,
   depreciationAmountForMonth,
@@ -20,7 +21,9 @@ import {
   validateDepreciationDocument,
   validateInventoryAdjustment,
   validateInventoryTransfer,
+  validateInvoiceCorrection,
   validateInvoiceSettlement,
+  type InvoiceCorrectionInput,
 } from './accounting';
 import { createSeedWorkspace } from './seed';
 import type {
@@ -39,6 +42,7 @@ export interface AccountingState {
   data: WorkspaceData;
   clearWorkspaceError: () => void;
   createDocument: (input: DocumentInput) => string;
+  createInvoiceCorrectionDocument: (input: InvoiceCorrectionInput) => string;
   createDepreciationDocument: (assetId: string) => string;
   createBankStatementLine: (input: {
     date: string;
@@ -168,6 +172,10 @@ export function useAccounting(): AccountingState {
       if (depreciationErrors.length > 0) {
         throw new Error(depreciationErrors.join(' '));
       }
+      const correctionErrors = validateInvoiceCorrection(data, input);
+      if (correctionErrors.length > 0) {
+        throw new Error(correctionErrors.join(' '));
+      }
       const now = new Date().toISOString();
       const document: AccountingDocument = {
         ...input,
@@ -184,6 +192,31 @@ export function useAccounting(): AccountingState {
         ...current,
         documents: [document, ...current.documents],
         invoices: invoice ? [invoice, ...current.invoices] : current.invoices,
+      }));
+      return document.id;
+    },
+    [data]
+  );
+
+  const createInvoiceCorrectionDocument = useCallback(
+    (input: InvoiceCorrectionInput) => {
+      const correctionInput = buildInvoiceCorrectionDocumentInput(data, input);
+      const errors = [
+        ...validateDocument(correctionInput, data.accounts),
+        ...validateInvoiceCorrection(data, correctionInput),
+      ];
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      const now = new Date().toISOString();
+      const document: AccountingDocument = {
+        ...correctionInput,
+        id: makeId('doc'),
+        status: 'draft',
+        eInvoiceState: 'notApplicable',
+        createdAt: now,
+      };
+      setData((current) => ({
+        ...current,
+        documents: [document, ...current.documents],
       }));
       return document.id;
     },
@@ -403,6 +436,14 @@ export function useAccounting(): AccountingState {
         if (depreciationErrors.length > 0) {
           throw new Error(depreciationErrors.join(' '));
         }
+        const correctionErrors = validateInvoiceCorrection(
+          data,
+          document,
+          documentId
+        );
+        if (correctionErrors.length > 0) {
+          throw new Error(correctionErrors.join(' '));
+        }
         applyInventoryMovement(data, document);
       }
       setData((current) => {
@@ -410,6 +451,17 @@ export function useAccounting(): AccountingState {
           next === 'approved'
             ? applyInventoryMovement(current, document)
             : null;
+        const correctedInvoice = document.correctedInvoiceId
+          ? current.invoices.find(
+              (invoice) => invoice.id === document.correctedInvoiceId
+            )
+          : undefined;
+        const correctionState =
+          next === 'approved' && document.type === 'invoiceCancellation'
+            ? 'cancelled'
+            : next === 'approved' && document.type === 'invoiceAdjustment'
+              ? 'adjusted'
+              : undefined;
         return {
           ...current,
           items: inventoryMovement?.items ?? current.items,
@@ -429,18 +481,33 @@ export function useAccounting(): AccountingState {
                     : asset
                 )
               : current.fixedAssets,
-          documents: current.documents.map((candidate) =>
-            candidate.id === documentId
-              ? {
-                  ...candidate,
-                  status: next,
-                  approvedAt:
-                    next === 'approved'
-                      ? new Date().toISOString()
-                      : candidate.approvedAt,
-                }
-              : candidate
-          ),
+          invoices:
+            correctionState && correctedInvoice
+              ? current.invoices.map((invoice) =>
+                  invoice.id === correctedInvoice.id
+                    ? { ...invoice, state: correctionState }
+                    : invoice
+                )
+              : current.invoices,
+          documents: current.documents.map((candidate) => {
+            if (candidate.id === documentId) {
+              return {
+                ...candidate,
+                status: next,
+                approvedAt:
+                  next === 'approved'
+                    ? new Date().toISOString()
+                    : candidate.approvedAt,
+              };
+            }
+            if (
+              correctionState &&
+              correctedInvoice?.documentId === candidate.id
+            ) {
+              return { ...candidate, eInvoiceState: correctionState };
+            }
+            return candidate;
+          }),
         };
       });
     },
@@ -509,6 +576,7 @@ export function useAccounting(): AccountingState {
     data,
     clearWorkspaceError,
     createDocument,
+    createInvoiceCorrectionDocument,
     createDepreciationDocument,
     createBankStatementLine,
     importBankStatementLines,

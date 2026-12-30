@@ -6,6 +6,7 @@ import {
   approvedDocuments,
   bankReconciliationSummary,
   bankStatementMatchSuggestions,
+  buildInvoiceCorrectionDocumentInput,
   canTransition,
   canTransitionEInvoice,
   cashFlowReport,
@@ -14,6 +15,8 @@ import {
   depreciationAmountForMonth,
   documentInvoiceAmounts,
   documentSettlementAmount,
+  effectiveInvoiceAmounts,
+  effectiveInvoiceGross,
   entriesBalance,
   formatVnd,
   incomeStatement,
@@ -27,6 +30,7 @@ import {
   parseBankStatementCsv,
   reorderSuggestions,
   reviewWorkspace,
+  signedInvoiceCorrectionAmounts,
   sumEntries,
   unmatchedCashMovementDocuments,
   taxSummary,
@@ -39,6 +43,7 @@ import {
   validateDepreciationDocument,
   validateInventoryAdjustment,
   validateInventoryTransfer,
+  validateInvoiceCorrection,
   validateInvoiceSettlement,
   warehouseStockQuantity,
 } from './accounting';
@@ -666,13 +671,231 @@ describe('invoice settlement and aging', () => {
   });
 });
 
+describe('invoice correction documents', () => {
+  it('builds proportional sales decrease adjustments with exact VAT reversal postings', () => {
+    const workspace = createSeedWorkspace();
+    const input = buildInvoiceCorrectionDocumentInput(workspace, {
+      invoiceId: 'inv-out-1',
+      kind: 'adjustment',
+      correctionDirection: 'decrease',
+      grossAmount: 110_000_000,
+      number: 'ADJ-SI-0001',
+      date: '2026-12-22',
+      description: 'Partial sales price decrease',
+    });
+
+    expect(input).toMatchObject({
+      type: 'invoiceAdjustment',
+      partyId: 'customer-1',
+      correctedInvoiceId: 'inv-out-1',
+      correctionDirection: 'decrease',
+    });
+    expect(input.entries).toEqual([
+      expect.objectContaining({
+        accountCode: '511',
+        debit: 100_000_000,
+        credit: 0,
+      }),
+      expect.objectContaining({
+        accountCode: '3331',
+        debit: 10_000_000,
+        credit: 0,
+      }),
+      expect.objectContaining({
+        accountCode: '131',
+        debit: 0,
+        credit: 110_000_000,
+      }),
+    ]);
+    expect(validateInvoiceCorrection(workspace, input)).toEqual([]);
+  });
+
+  it('builds purchase increase adjustments in the original posting direction', () => {
+    const workspace = createSeedWorkspace();
+    const input = buildInvoiceCorrectionDocumentInput(workspace, {
+      invoiceId: 'inv-in-2',
+      kind: 'adjustment',
+      correctionDirection: 'increase',
+      grossAmount: 16_500_000,
+      number: 'ADJ-SUP-2099',
+      date: '2026-12-22',
+      description: 'Additional logistics charge',
+    });
+
+    expect(input.entries).toEqual([
+      expect.objectContaining({
+        accountCode: '642',
+        debit: 15_000_000,
+        credit: 0,
+      }),
+      expect.objectContaining({
+        accountCode: '33311',
+        debit: 1_500_000,
+        credit: 0,
+      }),
+      expect.objectContaining({
+        accountCode: '331',
+        debit: 0,
+        credit: 16_500_000,
+      }),
+    ]);
+    expect(validateInvoiceCorrection(workspace, input)).toEqual([]);
+  });
+
+  it('applies approved corrections to effective invoice balances, settlements and tax summaries', () => {
+    const workspace = createSeedWorkspace();
+    const input = buildInvoiceCorrectionDocumentInput(workspace, {
+      invoiceId: 'inv-out-1',
+      kind: 'adjustment',
+      correctionDirection: 'decrease',
+      grossAmount: 220_000_000,
+      number: 'ADJ-SI-0001',
+      date: '2026-12-22',
+      description: 'Partial sales price decrease',
+    });
+    workspace.documents.unshift({
+      ...input,
+      id: 'doc-invoice-adjustment-test',
+      status: 'approved',
+      eInvoiceState: 'notApplicable',
+      createdAt: '2026-12-22T08:00:00.000Z',
+      approvedAt: '2026-12-22T09:00:00.000Z',
+    });
+
+    expect(effectiveInvoiceAmounts(workspace, workspace.invoices[0])).toEqual({
+      net: 600_000_000,
+      vat: 60_000_000,
+      gross: 660_000_000,
+    });
+    expect(effectiveInvoiceGross(workspace, workspace.invoices[0])).toBe(
+      660_000_000
+    );
+    const row = invoiceSettlementRows(workspace).find(
+      (candidate) => candidate.invoice.id === 'inv-out-1'
+    );
+    expect(row).toMatchObject({
+      grossAmount: 660_000_000,
+      settledAmount: 300_000_000,
+      outstandingAmount: 360_000_000,
+    });
+    expect(
+      signedInvoiceCorrectionAmounts(workspace, workspace.documents[0])
+    ).toEqual({
+      direction: 'outbound',
+      net: -200_000_000,
+      vat: -20_000_000,
+    });
+    expect(taxSummary(workspace)).toMatchObject({
+      outputVat: 60_000_000,
+      netOutput: 600_000_000,
+    });
+    expect(incomeStatement(workspace).revenue).toBe(600_000_000);
+  });
+
+  it('builds full cancellations but protects settled invoice balances', () => {
+    const workspace = createSeedWorkspace();
+    const input = buildInvoiceCorrectionDocumentInput(workspace, {
+      invoiceId: 'inv-out-1',
+      kind: 'cancellation',
+      number: 'CXL-SI-0001',
+      date: '2026-12-22',
+      description: 'Cancel incorrect sales invoice',
+    });
+
+    expect(input.type).toBe('invoiceCancellation');
+    expect(sumEntries(input.entries)).toEqual({
+      debit: 880_000_000,
+      credit: 880_000_000,
+    });
+    expect(validateInvoiceCorrection(workspace, input).join(' ')).toContain(
+      'unsettled correctable balance'
+    );
+
+    workspace.documents = workspace.documents.filter(
+      (document) => document.id !== 'doc-settle-sale-1'
+    );
+    expect(validateInvoiceCorrection(workspace, input)).toEqual([]);
+    workspace.documents.unshift({
+      ...input,
+      id: 'doc-invoice-cancellation-test',
+      status: 'approved',
+      eInvoiceState: 'notApplicable',
+      createdAt: '2026-12-22T08:00:00.000Z',
+      approvedAt: '2026-12-22T09:00:00.000Z',
+    });
+    expect(effectiveInvoiceGross(workspace, workspace.invoices[0])).toBe(0);
+  });
+
+  it('rejects over-reductions, unsupported stock-moving invoices and tampered postings', () => {
+    const workspace = createSeedWorkspace();
+    const overReduction = buildInvoiceCorrectionDocumentInput(workspace, {
+      invoiceId: 'inv-out-1',
+      kind: 'adjustment',
+      correctionDirection: 'decrease',
+      grossAmount: 581_000_000,
+      number: 'ADJ-TOO-MUCH',
+      date: '2026-12-22',
+      description: 'Excessive sales decrease',
+    });
+    expect(
+      validateInvoiceCorrection(workspace, overReduction).join(' ')
+    ).toContain('unsettled correctable balance');
+
+    const stockSource = workspace.documents.find(
+      (document) => document.id === 'doc-sale-1'
+    );
+    if (!stockSource) throw new Error('missing seed sales invoice');
+    stockSource.itemSku = 'SKU-001';
+    stockSource.quantity = 1;
+    const stockCorrection = buildInvoiceCorrectionDocumentInput(
+      {
+        ...workspace,
+        documents: workspace.documents.map((document) =>
+          document.id === 'doc-sale-1'
+            ? { ...document, itemSku: undefined, quantity: undefined }
+            : document
+        ),
+      },
+      {
+        invoiceId: 'inv-out-1',
+        kind: 'adjustment',
+        correctionDirection: 'decrease',
+        grossAmount: 110_000_000,
+        number: 'ADJ-SHAPE',
+        date: '2026-12-22',
+        description: 'Shape baseline',
+      }
+    );
+    expect(
+      validateInvoiceCorrection(workspace, stockCorrection).join(' ')
+    ).toContain('Stock-moving invoices');
+
+    workspace.documents = workspace.documents.map((document) =>
+      document.id === 'doc-sale-1'
+        ? { ...document, itemSku: undefined, quantity: undefined }
+        : document
+    );
+    const tampered = {
+      ...stockCorrection,
+      entries: stockCorrection.entries.map((entry) =>
+        entry.accountCode === '511'
+          ? { ...entry, debit: entry.debit - 1 }
+          : entry
+      ),
+    };
+    expect(validateInvoiceCorrection(workspace, tampered).join(' ')).toContain(
+      'exactly reverse or repeat'
+    );
+  });
+});
+
 describe('workflow and review', () => {
   it('controls document transitions', () => {
     expect(canTransition('draft', 'pendingApproval')).toBe(true);
     expect(canTransition('pendingApproval', 'approved')).toBe(true);
     expect(canTransition('approved', 'cancelled')).toBe(false);
     expect(canTransitionEInvoice('draft', 'issued')).toBe(true);
-    expect(canTransitionEInvoice('issued', 'adjusted')).toBe(true);
+    expect(canTransitionEInvoice('issued', 'adjusted')).toBe(false);
     expect(canTransitionEInvoice('cancelled', 'issued')).toBe(false);
     expect(canTransitionEInvoice('notApplicable', 'issued')).toBe(false);
   });

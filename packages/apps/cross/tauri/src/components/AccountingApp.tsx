@@ -34,10 +34,13 @@ import {
   cashMovement,
   cashPosition,
   documentInvoiceAmounts,
+  effectiveInvoiceAmounts,
+  effectiveInvoiceGross,
   formatVnd,
   incomeStatement,
   inventoryValue,
   invoiceSettlementRows,
+  isInvoiceCorrectionDocument,
   monthlyDepreciation,
   netBookValue,
   reorderSuggestions,
@@ -47,6 +50,8 @@ import {
   trialBalance,
   trialBalanceTotals,
   validateDocument,
+  validateInvoiceCorrection,
+  type InvoiceCorrectionInput,
   warehouseStockSummary,
   type InvoiceSettlementRow,
 } from '@/lib/accounting';
@@ -59,6 +64,7 @@ import type {
   DocumentType,
   InventoryAdjustmentDirection,
   Invoice,
+  InvoiceCorrectionDirection,
   WorkspaceData,
 } from '@/lib/types';
 
@@ -98,6 +104,8 @@ const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   salesInvoice: 'Sales invoice',
   inventoryAdjustment: 'Inventory adjustment',
   inventoryTransfer: 'Inventory transfer',
+  invoiceAdjustment: 'E-invoice adjustment',
+  invoiceCancellation: 'E-invoice cancellation',
   journal: 'Manual journal',
 };
 
@@ -270,12 +278,6 @@ function invoiceActions(invoice: Invoice): Array<{
         label: invoice.direction === 'outbound' ? 'Issue' : 'Register',
         className: 'btn-primary',
       },
-      { next: 'cancelled', label: 'Cancel', className: 'btn-ghost text-error' },
-    ];
-  }
-  if (invoice.state === 'issued') {
-    return [
-      { next: 'adjusted', label: 'Adjust', className: 'btn-outline' },
       { next: 'cancelled', label: 'Cancel', className: 'btn-ghost text-error' },
     ];
   }
@@ -881,12 +883,18 @@ function DocumentDetailModal({
   onClose: () => void;
 }) {
   const totals = sumEntries(document.entries);
-  const errors = validateDocument(document, data.accounts);
+  const errors = [
+    ...validateDocument(document, data.accounts),
+    ...validateInvoiceCorrection(data, document),
+  ];
   const invoice = data.invoices.find(
     (candidate) => candidate.documentId === document.id
   );
   const settlementInvoice = data.invoices.find(
     (candidate) => candidate.id === document.settlementInvoiceId
+  );
+  const correctedInvoice = data.invoices.find(
+    (candidate) => candidate.id === document.correctedInvoiceId
   );
   const fixedAsset = data.fixedAssets.find(
     (candidate) => candidate.id === document.fixedAssetId
@@ -1038,6 +1046,24 @@ function DocumentDetailModal({
             </div>
             <div className="bg-base-200 rounded-2xl p-4">
               <p className="text-base-content/45 text-xs font-bold uppercase">
+                Corrected e-invoice
+              </p>
+              <p className="mt-1 font-mono">
+                {correctedInvoice
+                  ? `${correctedInvoice.number} · ${correctedInvoice.state}`
+                  : '—'}
+              </p>
+            </div>
+            <div className="bg-base-200 rounded-2xl p-4">
+              <p className="text-base-content/45 text-xs font-bold uppercase">
+                Correction direction
+              </p>
+              <p className="mt-1 font-mono">
+                {document.correctionDirection ?? '—'}
+              </p>
+            </div>
+            <div className="bg-base-200 rounded-2xl p-4">
+              <p className="text-base-content/45 text-xs font-bold uppercase">
                 Inventory item
               </p>
               <p className="mt-1 font-mono">
@@ -1111,6 +1137,8 @@ function NewDocumentModal({
     salesInvoice: ['131', '511'],
     inventoryAdjustment: ['642', '156'],
     inventoryTransfer: ['156', '156'],
+    invoiceAdjustment: ['642', '331'],
+    invoiceCancellation: ['642', '331'],
     journal: ['642', '112'],
   };
   const [debitAccount, setDebitAccount] = useState(defaults.receipt[0]);
@@ -1742,6 +1770,185 @@ function NewDocumentModal({
   );
 }
 
+function InvoiceAdjustmentModal({
+  data,
+  invoice,
+  onClose,
+  onCreate,
+  onCreated,
+}: {
+  data: WorkspaceData;
+  invoice: Invoice;
+  onClose: () => void;
+  onCreate: (
+    input: Omit<InvoiceCorrectionInput, 'invoiceId' | 'kind'>
+  ) => string;
+  onCreated: (documentId: string) => void;
+}) {
+  const correctionCount = data.documents.filter(
+    (document) => document.correctedInvoiceId === invoice.id
+  ).length;
+  const [number, setNumber] = useState(
+    `ADJ-${invoice.number}-${correctionCount + 1}`
+  );
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [correctionDirection, setCorrectionDirection] =
+    useState<InvoiceCorrectionDirection>('decrease');
+  const [grossAmount, setGrossAmount] = useState('');
+  const [description, setDescription] = useState(
+    `Adjustment for e-invoice ${invoice.number}`
+  );
+  const [error, setError] = useState('');
+  const effectiveGross = effectiveInvoiceGross(data, invoice);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    const amount = Number.parseInt(
+      grossAmount.replaceAll('.', '').replaceAll(',', ''),
+      10
+    );
+    if (!Number.isInteger(amount) || amount <= 0) {
+      setError('Enter a positive integer gross adjustment amount.');
+      return;
+    }
+    try {
+      const documentId = onCreate({
+        number,
+        date,
+        description,
+        correctionDirection,
+        grossAmount: amount,
+      });
+      onCreated(documentId);
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : 'Could not create the invoice adjustment.'
+      );
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/45 p-4 backdrop-blur-sm"
+      role="dialog"
+      aria-modal="true">
+      <button
+        className="fixed inset-0 cursor-default"
+        aria-label="Close invoice adjustment"
+        onClick={onClose}
+      />
+      <form
+        className="card bg-base-100 relative mx-auto mt-10 max-w-2xl shadow-2xl"
+        onSubmit={submit}>
+        <div className="card-body">
+          <div className="mb-4 flex items-center justify-between">
+            <div>
+              <p className="text-base-content/45 text-xs font-bold tracking-[0.18em] uppercase">
+                E-invoice adjustment
+              </p>
+              <h2 className="mt-1 font-mono text-2xl font-black">
+                {invoice.number}
+              </h2>
+              <p className="text-base-content/55 mt-1 text-sm">
+                Current effective gross:{' '}
+                <span className="font-mono font-bold">
+                  {formatVnd(effectiveGross)}
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm btn-circle btn-ghost"
+              aria-label="Close adjustment form"
+              onClick={onClose}>
+              ✕
+            </button>
+          </div>
+          <div className="grid gap-4 md:grid-cols-2">
+            <label className="form-control">
+              <span className="label-text mb-1 font-semibold">Direction</span>
+              <select
+                className="select select-bordered w-full"
+                value={correctionDirection}
+                onChange={(event) =>
+                  setCorrectionDirection(
+                    event.target.value as InvoiceCorrectionDirection
+                  )
+                }>
+                <option value="decrease">Decrease invoice</option>
+                <option value="increase">Increase invoice</option>
+              </select>
+            </label>
+            <label className="form-control">
+              <span className="label-text mb-1 font-semibold">
+                Gross amount (integer đồng)
+              </span>
+              <input
+                className="input input-bordered w-full font-mono"
+                inputMode="numeric"
+                value={grossAmount}
+                onChange={(event) => setGrossAmount(event.target.value)}
+                placeholder="110000000"
+                required
+              />
+              <span className="label-text-alt text-base-content/45 mt-1">
+                Net and VAT are allocated proportionally from the source
+                invoice.
+              </span>
+            </label>
+            <label className="form-control">
+              <span className="label-text mb-1 font-semibold">Number</span>
+              <input
+                className="input input-bordered w-full font-mono"
+                value={number}
+                onChange={(event) => setNumber(event.target.value)}
+                required
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text mb-1 font-semibold">Date</span>
+              <input
+                className="input input-bordered w-full font-mono"
+                type="date"
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+                required
+              />
+            </label>
+            <label className="form-control md:col-span-2">
+              <span className="label-text mb-1 font-semibold">Description</span>
+              <input
+                className="input input-bordered w-full"
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                required
+              />
+            </label>
+          </div>
+          <div className="bg-base-200 mt-4 rounded-2xl p-4 text-sm">
+            The adjustment is created as a draft accounting document. It changes
+            the source e-invoice state only after approval.
+          </div>
+          {error ? (
+            <div className="alert alert-error mt-4 text-sm">{error}</div>
+          ) : null}
+          <div className="mt-6 flex justify-end gap-2">
+            <button type="button" className="btn btn-ghost" onClick={onClose}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-primary">
+              <PiFilePlus /> Create adjustment draft
+            </button>
+          </div>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 function Dashboard({ data }: { data: WorkspaceData }) {
   const cash = cashPosition(data);
   const income = incomeStatement(data);
@@ -2067,6 +2274,9 @@ export default function AccountingApp() {
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(
     null
   );
+  const [adjustmentInvoiceId, setAdjustmentInvoiceId] = useState<string | null>(
+    null
+  );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [documentSeed, setDocumentSeed] = useState({
@@ -2082,6 +2292,20 @@ export default function AccountingApp() {
       data.documents.filter((document) => types.includes(document.type)),
     [data.documents]
   );
+
+  const documentsForInvoiceModule = (
+    baseType: 'purchaseInvoice' | 'salesInvoice',
+    direction: Invoice['direction']
+  ) =>
+    data.documents.filter((document) => {
+      if (document.type === baseType) return true;
+      if (!isInvoiceCorrectionDocument(document)) return false;
+      return (
+        data.invoices.find(
+          (invoice) => invoice.id === document.correctedInvoiceId
+        )?.direction === direction
+      );
+    });
 
   const changeTheme = (next: 'light' | 'dark') => {
     setTheme(next);
@@ -2191,6 +2415,24 @@ export default function AccountingApp() {
     }
   };
 
+  const createInvoiceCancellation = (invoice: Invoice) => {
+    const correctionCount = data.documents.filter(
+      (document) => document.correctedInvoiceId === invoice.id
+    ).length;
+    try {
+      const documentId = accounting.createInvoiceCorrectionDocument({
+        invoiceId: invoice.id,
+        kind: 'cancellation',
+        number: `CXL-${invoice.number}-${correctionCount + 1}`,
+        date: new Date().toISOString().slice(0, 10),
+        description: `Cancellation correction for e-invoice ${invoice.number}`,
+      });
+      setSelectedDocumentId(documentId);
+    } catch (cause) {
+      showError(cause, 'Could not create the invoice cancellation.');
+    }
+  };
+
   const openDocumentModal = () => {
     const now = new Date();
     setDocumentSeed({
@@ -2204,6 +2446,9 @@ export default function AccountingApp() {
     MODULES.find((module) => module.id === activeModule) ?? MODULES[0];
   const selectedDocument = data.documents.find(
     (document) => document.id === selectedDocumentId
+  );
+  const adjustmentInvoice = data.invoices.find(
+    (invoice) => invoice.id === adjustmentInvoiceId
   );
   const newButton = (
     <button className="btn btn-primary btn-sm" onClick={openDocumentModal}>
@@ -2276,7 +2521,7 @@ export default function AccountingApp() {
         <h2 className="mt-6 mb-3 text-lg font-black">Purchase documents</h2>
         <DocumentsTable
           data={data}
-          documents={documentsByType(['purchaseInvoice'])}
+          documents={documentsForInvoiceModule('purchaseInvoice', 'inbound')}
           onTransition={transition}
           onView={setSelectedDocumentId}
         />
@@ -2303,7 +2548,7 @@ export default function AccountingApp() {
         <h2 className="mt-6 mb-3 text-lg font-black">Sales documents</h2>
         <DocumentsTable
           data={data}
-          documents={documentsByType(['salesInvoice'])}
+          documents={documentsForInvoiceModule('salesInvoice', 'outbound')}
           onTransition={transition}
           onView={setSelectedDocumentId}
         />
@@ -2335,14 +2580,16 @@ export default function AccountingApp() {
               <thead>
                 <tr>
                   <th>Number</th>
-                  <th>Direction</th>
                   <th>Source document</th>
                   <th>Party</th>
                   <th className="text-right">Net</th>
                   <th className="text-right">VAT</th>
                   <th className="text-right">Gross</th>
                   <th>State</th>
-                  <th className="text-right">Actions</th>
+                  <th>Correction</th>
+                  <th className="bg-base-100 sticky right-0 text-right">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -2350,10 +2597,18 @@ export default function AccountingApp() {
                   const sourceDocument = data.documents.find(
                     (document) => document.id === invoice.documentId
                   );
+                  const correctionDocument = data.documents.find(
+                    (document) =>
+                      document.correctedInvoiceId === invoice.id &&
+                      document.status !== 'cancelled'
+                  );
+                  const effectiveAmounts = effectiveInvoiceAmounts(
+                    data,
+                    invoice
+                  );
                   return (
                     <tr key={invoice.id}>
                       <td className="font-mono font-bold">{invoice.number}</td>
-                      <td>{invoice.direction}</td>
                       <td>
                         {sourceDocument ? (
                           <div className="flex items-center gap-2">
@@ -2366,15 +2621,17 @@ export default function AccountingApp() {
                           '—'
                         )}
                       </td>
-                      <td>{partyName(data, invoice.partyId)}</td>
-                      <td className="text-right font-mono">
-                        {formatVnd(invoice.netAmount)}
+                      <td className="max-w-28 truncate">
+                        {partyName(data, invoice.partyId)}
                       </td>
                       <td className="text-right font-mono">
-                        {formatVnd(invoice.vatAmount)}
+                        {formatVnd(effectiveAmounts.net)}
+                      </td>
+                      <td className="text-right font-mono">
+                        {formatVnd(effectiveAmounts.vat)}
                       </td>
                       <td className="text-right font-mono font-bold">
-                        {formatVnd(invoice.netAmount + invoice.vatAmount)}
+                        {formatVnd(effectiveAmounts.gross)}
                       </td>
                       <td>
                         <span className="badge badge-outline">
@@ -2382,6 +2639,22 @@ export default function AccountingApp() {
                         </span>
                       </td>
                       <td>
+                        {correctionDocument ? (
+                          <div className="flex items-center gap-2">
+                            <button
+                              className="font-mono text-xs font-bold underline"
+                              onClick={() =>
+                                setSelectedDocumentId(correctionDocument.id)
+                              }>
+                              {correctionDocument.number}
+                            </button>
+                            <StatusBadge status={correctionDocument.status} />
+                          </div>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="bg-base-100 sticky right-0">
                         <div className="flex justify-end gap-1">
                           {invoiceActions(invoice).map((action) => (
                             <button
@@ -2393,6 +2666,25 @@ export default function AccountingApp() {
                               {action.label}
                             </button>
                           ))}
+                          {invoice.state === 'issued' ||
+                          invoice.state === 'adjusted' ? (
+                            <button
+                              className="btn btn-xs btn-outline"
+                              onClick={() =>
+                                setAdjustmentInvoiceId(invoice.id)
+                              }>
+                              Adjust
+                            </button>
+                          ) : null}
+                          {invoice.state === 'issued' ? (
+                            <button
+                              className="btn btn-xs btn-ghost text-error"
+                              onClick={() =>
+                                createInvoiceCancellation(invoice)
+                              }>
+                              Cancel
+                            </button>
+                          ) : null}
                         </div>
                       </td>
                     </tr>
@@ -2861,6 +3153,24 @@ export default function AccountingApp() {
           initialDate={documentSeed.date}
           onClose={() => setDocumentModalOpen(false)}
           onCreate={accounting.createDocument}
+        />
+      ) : null}
+      {adjustmentInvoice ? (
+        <InvoiceAdjustmentModal
+          data={data}
+          invoice={adjustmentInvoice}
+          onClose={() => setAdjustmentInvoiceId(null)}
+          onCreate={(input) =>
+            accounting.createInvoiceCorrectionDocument({
+              ...input,
+              invoiceId: adjustmentInvoice.id,
+              kind: 'adjustment',
+            })
+          }
+          onCreated={(documentId) => {
+            setAdjustmentInvoiceId(null);
+            setSelectedDocumentId(documentId);
+          }}
         />
       ) : null}
     </div>

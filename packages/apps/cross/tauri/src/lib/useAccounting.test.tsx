@@ -687,6 +687,175 @@ describe('useAccounting workspace operations', () => {
     expect(result.current.data.bankStatementLines).toEqual([]);
   });
 
+  it('creates and approves linked sales adjustment corrections', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    expect(() =>
+      result.current.transitionInvoice('inv-out-1', 'adjusted')
+    ).toThrow('Cannot move invoice');
+
+    let correctionId = '';
+    act(() => {
+      correctionId = result.current.createInvoiceCorrectionDocument({
+        invoiceId: 'inv-out-1',
+        kind: 'adjustment',
+        correctionDirection: 'decrease',
+        grossAmount: 110_000_000,
+        number: 'ADJ-EINV-000881',
+        date: '2026-12-22',
+        description: 'Partial sales price decrease',
+      });
+    });
+    expect(
+      result.current.data.documents.find(
+        (document) => document.id === correctionId
+      )
+    ).toMatchObject({
+      type: 'invoiceAdjustment',
+      status: 'draft',
+      correctedInvoiceId: 'inv-out-1',
+    });
+
+    act(() => {
+      result.current.transitionDocument(correctionId, 'pendingApproval');
+    });
+    act(() => {
+      result.current.transitionDocument(correctionId, 'approved');
+    });
+
+    expect(
+      result.current.data.invoices.find((invoice) => invoice.id === 'inv-out-1')
+        ?.state
+    ).toBe('adjusted');
+    expect(
+      result.current.data.documents.find(
+        (document) => document.id === 'doc-sale-1'
+      )?.eInvoiceState
+    ).toBe('adjusted');
+    expect(
+      invoiceSettlementRows(result.current.data).find(
+        (row) => row.invoice.id === 'inv-out-1'
+      )
+    ).toMatchObject({
+      grossAmount: 770_000_000,
+      settledAmount: 300_000_000,
+      outstandingAmount: 470_000_000,
+    });
+  });
+
+  it('cancels an issued purchase e-invoice through a linked correction document', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    let sourceDocumentId = '';
+    act(() => {
+      sourceDocumentId = result.current.createDocument({
+        ...purchaseInput,
+        number: 'PI-CANCEL-TEST',
+        itemSku: undefined,
+        quantity: undefined,
+        entries: purchaseInput.entries.map((entry, index) =>
+          index === 0 ? { ...entry, accountCode: '642' } : entry
+        ),
+      });
+    });
+    act(() => {
+      result.current.transitionDocument(sourceDocumentId, 'pendingApproval');
+    });
+    act(() => {
+      result.current.transitionDocument(sourceDocumentId, 'approved');
+    });
+    const invoice = result.current.data.invoices.find(
+      (candidate) => candidate.documentId === sourceDocumentId
+    );
+    expect(invoice).toBeDefined();
+    act(() => {
+      result.current.transitionInvoice(invoice!.id, 'issued');
+    });
+
+    let correctionId = '';
+    act(() => {
+      correctionId = result.current.createInvoiceCorrectionDocument({
+        invoiceId: invoice!.id,
+        kind: 'cancellation',
+        number: 'CXL-PI-CANCEL-TEST',
+        date: '2026-12-23',
+        description: 'Cancel incorrect supplier invoice',
+      });
+    });
+    act(() => {
+      result.current.transitionDocument(correctionId, 'pendingApproval');
+    });
+    act(() => {
+      result.current.transitionDocument(correctionId, 'approved');
+    });
+
+    expect(
+      result.current.data.invoices.find(
+        (candidate) => candidate.id === invoice!.id
+      )?.state
+    ).toBe('cancelled');
+    expect(
+      invoiceSettlementRows(result.current.data).find(
+        (row) => row.invoice.id === invoice!.id
+      )
+    ).toMatchObject({
+      grossAmount: 0,
+      outstandingAmount: 0,
+      settlementStatus: 'settled',
+    });
+  });
+
+  it('rejects corrections for stock-moving and over-settled invoices', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    expect(() =>
+      result.current.createInvoiceCorrectionDocument({
+        invoiceId: 'inv-out-1',
+        kind: 'cancellation',
+        number: 'CXL-BLOCKED',
+        date: '2026-12-23',
+        description: 'Attempt to cancel a partially settled invoice',
+      })
+    ).toThrow('unsettled correctable balance');
+
+    let stockDocumentId = '';
+    act(() => {
+      stockDocumentId = result.current.createDocument({
+        ...purchaseInput,
+        number: 'PI-STOCK-CORRECTION',
+        itemSku: 'SKU-001',
+        quantity: 1,
+      });
+    });
+    act(() => {
+      result.current.transitionDocument(stockDocumentId, 'pendingApproval');
+    });
+    act(() => {
+      result.current.transitionDocument(stockDocumentId, 'approved');
+    });
+    const stockInvoice = result.current.data.invoices.find(
+      (candidate) => candidate.documentId === stockDocumentId
+    );
+    act(() => {
+      result.current.transitionInvoice(stockInvoice!.id, 'issued');
+    });
+
+    expect(() =>
+      result.current.createInvoiceCorrectionDocument({
+        invoiceId: stockInvoice!.id,
+        kind: 'adjustment',
+        correctionDirection: 'decrease',
+        grossAmount: 1_000_000,
+        number: 'ADJ-STOCK-BLOCKED',
+        date: '2026-12-23',
+        description: 'Attempt to correct a stock-moving invoice',
+      })
+    ).toThrow('Stock-moving invoices');
+  });
+
   it('rejects invalid document and invoice transitions before mutating state', async () => {
     const { result } = renderHook(() => useAccounting());
     await waitFor(() => expect(result.current.hydrated).toBe(true));

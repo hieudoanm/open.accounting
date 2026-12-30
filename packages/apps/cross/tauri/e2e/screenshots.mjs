@@ -135,6 +135,18 @@ try {
   await save('18-new-inventory-transfer.png');
   await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
 
+  await openModule('E-invoices');
+  await page
+    .getByRole('row', { name: /EINV-000881/ })
+    .getByRole('button', { name: 'Adjust' })
+    .click();
+  await page.getByLabel('Gross amount (integer đồng)').fill('110000000');
+  await save('21-einvoice-adjustment-form.png');
+  await page.getByRole('button', { name: 'Create adjustment draft' }).click();
+  await page.getByText('ADJ-EINV-000881-1').first().waitFor();
+  await save('22-einvoice-adjustment-detail.png');
+  await page.getByLabel('Close details').click();
+
   await openModule('Cash & banking');
   const invalidCsv = join(tmpdir(), 'open-accounting-invalid-statement.csv');
   await writeFile(

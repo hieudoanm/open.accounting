@@ -36,11 +36,14 @@
 - Inventory-aware e-invoice corrections that reverse or add warehouse stock,
   reverse or repeat sales COGS postings, enforce correctable quantities and keep
   item valuation aligned with inventory posting amounts
+- Structured offline review findings with high/medium/low severity, accounting
+  categories, category filtering, source-document drill-down and deterministic
+  checks across workflow rules, inventory reconciliation, cash balances, bank
+  reconciliation, aging, VAT rates and e-invoice/source consistency
 
 ## Next
 
-1. Richer AI-assisted review as an optional offline-tolerant layer
-2. Native backend persistence once the local-first product model stabilizes
+1. Native backend persistence once the local-first product model stabilizes
 
 ## Principles
 

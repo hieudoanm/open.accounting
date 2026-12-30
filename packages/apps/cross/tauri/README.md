@@ -24,8 +24,9 @@ cash-flow reporting, fixed-asset depreciation journal workflows, manual and
 CSV-imported bank-statement reconciliation, warehouse-aware stock movements,
 inventory adjustment and transfer documents, reorder-point purchase suggestions,
 trial balance, income statement, VAT summary, fixed-asset master data, document
-detail drill-down, offline review hints, loading/empty/error state handling, and
-JSON import/export.
+detail drill-down, structured severity/category-filtered offline review findings
+with document drill-down, loading/empty/error state handling, and JSON
+import/export.
 
 ## Screenshots
 
@@ -37,9 +38,9 @@ JSON import/export.
 | ---------------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------- |
 | ![Cash & banking](screenshots/desktop/03-cash-banking.png) | ![Inventory](screenshots/desktop/07-inventory.png) | ![E-invoices](screenshots/desktop/06-e-invoices.png) |
 
-| Reports                                        | Document detail                                                | Inventory transfer form                                                  |
-| ---------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| ![Reports](screenshots/desktop/11-reports.png) | ![Document detail](screenshots/desktop/14-document-detail.png) | ![Inventory transfer](screenshots/desktop/18-new-inventory-transfer.png) |
+| Reports                                        | Document detail                                                | AI review                                          |
+| ---------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------- |
+| ![Reports](screenshots/desktop/11-reports.png) | ![Document detail](screenshots/desktop/14-document-detail.png) | ![AI review](screenshots/desktop/12-ai-review.png) |
 
 | Stock-aware e-invoice adjustment form                                             | Correction document detail                                                           |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |

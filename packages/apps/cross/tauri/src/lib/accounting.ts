@@ -2009,57 +2009,258 @@ export function canTransition(
   return false;
 }
 
-export function reviewWorkspace(data: WorkspaceData): string[] {
-  const hints: string[] = [];
+export type ReviewSeverity = 'high' | 'medium' | 'low';
+
+export type ReviewCategory =
+  | 'ledger'
+  | 'approval'
+  | 'counterparty'
+  | 'inventory'
+  | 'bank'
+  | 'receivable'
+  | 'payable'
+  | 'tax'
+  | 'e-invoice';
+
+export interface ReviewFinding {
+  id: string;
+  severity: ReviewSeverity;
+  category: ReviewCategory;
+  title: string;
+  detail: string;
+  message: string;
+  documentId?: string;
+  invoiceId?: string;
+  itemSku?: string;
+  partyId?: string;
+}
+
+export function reviewFindings(data: WorkspaceData): ReviewFinding[] {
+  const findings: ReviewFinding[] = [];
+  const add = (finding: Omit<ReviewFinding, 'message'>) => {
+    findings.push({
+      ...finding,
+      message: `${finding.title} ${finding.detail}`,
+    });
+  };
+
   const invalid = data.documents.filter(
     (document) =>
       document.status !== 'cancelled' &&
       validateDocument(document, data.accounts).length > 0
   );
-  if (invalid.length > 0)
-    hints.push(`${invalid.length} document(s) fail double-entry validation.`);
+  if (invalid.length > 0) {
+    add({
+      id: 'invalid-double-entry',
+      severity: 'high',
+      category: 'ledger',
+      title: `${invalid.length} document(s) fail double-entry validation.`,
+      detail: `Review ${invalid
+        .slice(0, 3)
+        .map((document) => document.number)
+        .join(', ')} before approval or export.`,
+    });
+  }
+
+  const ruleViolations = data.documents
+    .filter(
+      (document) =>
+        document.status === 'draft' || document.status === 'pendingApproval'
+    )
+    .map((document) => ({
+      document,
+      errors: [
+        ...validateInventoryAdjustment(data, document),
+        ...validateInventoryTransfer(data, document),
+        ...validateInvoiceCorrection(data, document),
+        ...validateInvoiceSettlement(data, document),
+        ...validateDepreciationDocument(data, document),
+      ],
+    }))
+    .filter((candidate) => candidate.errors.length > 0);
+  if (ruleViolations.length > 0) {
+    add({
+      id: 'workflow-rule-violations',
+      severity: 'high',
+      category: 'ledger',
+      title: `${ruleViolations.length} draft or pending document(s) violate workflow rules.`,
+      detail: `${ruleViolations
+        .slice(0, 3)
+        .map(({ document }) => document.number)
+        .join(', ')} need correction before approval.`,
+    });
+  }
+
   const pending = data.documents.filter(
     (document) => document.status === 'pendingApproval'
   ).length;
-  if (pending > 0)
-    hints.push(`${pending} document(s) are waiting for approval.`);
+  if (pending > 0) {
+    add({
+      id: 'pending-approval',
+      severity: 'medium',
+      category: 'approval',
+      title: `${pending} document(s) are waiting for approval.`,
+      detail: 'Review the approval queue before relying on reports.',
+    });
+  }
+
+  const staleDrafts = data.documents.filter((document) => {
+    if (document.status !== 'draft') return false;
+    const documentTime = Date.parse(`${document.date}T00:00:00.000Z`);
+    return (
+      Number.isFinite(documentTime) &&
+      Date.now() - documentTime > 14 * 24 * 60 * 60 * 1000
+    );
+  });
+  if (staleDrafts.length > 0) {
+    add({
+      id: 'stale-drafts',
+      severity: 'low',
+      category: 'approval',
+      title: `${staleDrafts.length} draft document(s) are more than 14 days old.`,
+      detail:
+        'Submit, complete or cancel stale drafts so the workspace reflects current operations.',
+    });
+  }
+
   const highRisk = data.parties.filter((party) => party.riskLevel === 'high');
-  if (highRisk.length > 0)
-    hints.push(
-      `Review high-risk counterparties: ${highRisk.map((party) => party.name).join(', ')}.`
-    );
+  if (highRisk.length > 0) {
+    add({
+      id: 'high-risk-counterparties',
+      severity: 'medium',
+      category: 'counterparty',
+      title: `Review high-risk counterparties: ${highRisk.map((party) => party.name).join(', ')}.`,
+      detail: 'Check tax codes, invoice references and settlement history.',
+      partyId: highRisk[0]?.id,
+    });
+  }
+
   const lowStock = data.items.filter((item) => item.onHand < item.reorderPoint);
-  if (lowStock.length > 0)
-    hints.push(`Low stock: ${lowStock.map((item) => item.sku).join(', ')}.`);
+  if (lowStock.length > 0) {
+    add({
+      id: 'low-stock',
+      severity: 'medium',
+      category: 'inventory',
+      title: `Low stock: ${lowStock.map((item) => item.sku).join(', ')}.`,
+      detail: 'Create purchase invoices for reorder-point shortfalls.',
+      itemSku: lowStock[0]?.sku,
+    });
+  }
+
+  const stockMismatches = data.items
+    .map((item) => ({
+      item,
+      warehouseQuantity: data.warehouseStocks
+        .filter((stock) => stock.itemSku === item.sku)
+        .reduce((total, stock) => total + stock.onHand, 0),
+    }))
+    .filter(({ item, warehouseQuantity }) => warehouseQuantity !== item.onHand);
+  for (const { item, warehouseQuantity } of stockMismatches) {
+    add({
+      id: `stock-mismatch-${item.sku}`,
+      severity: 'high',
+      category: 'inventory',
+      title: `${item.sku} warehouse quantities do not reconcile to item stock.`,
+      detail: `Warehouses contain ${warehouseQuantity}, while the item register shows ${item.onHand}.`,
+      itemSku: item.sku,
+    });
+  }
+
+  const negativeWarehouseStock = data.warehouseStocks.filter(
+    (stock) => stock.onHand < 0
+  );
+  for (const stock of negativeWarehouseStock) {
+    const warehouse = data.warehouses.find(
+      (candidate) => candidate.id === stock.warehouseId
+    );
+    add({
+      id: `negative-stock-${stock.itemSku}-${stock.warehouseId}`,
+      severity: 'high',
+      category: 'inventory',
+      title: `${stock.itemSku} has negative stock at ${warehouse?.name ?? stock.warehouseId}.`,
+      detail: `Warehouse quantity is ${stock.onHand}; review stock-moving documents.`,
+      itemSku: stock.itemSku,
+    });
+  }
+
+  const cash = cashPosition(data);
+  if (cash.cash < 0) {
+    add({
+      id: 'negative-cash',
+      severity: 'high',
+      category: 'ledger',
+      title: 'Cash on hand is negative.',
+      detail: `Cash account 111 is ${formatVnd(cash.cash)}; review receipt and payment postings.`,
+    });
+  }
+  if (cash.bank < 0) {
+    add({
+      id: 'negative-bank',
+      severity: 'high',
+      category: 'ledger',
+      title: 'Bank balance is negative.',
+      detail: `Bank account 112 is ${formatVnd(cash.bank)}; review payments and reconciliation.`,
+    });
+  }
+
   const reconciliation = bankReconciliationSummary(data);
-  if (reconciliation.unmatchedLines > 0)
-    hints.push(
-      `${reconciliation.unmatchedLines} bank statement line(s) need reconciliation.`
-    );
-  if (reconciliation.unmatchedDocuments > 0)
-    hints.push(
-      `${reconciliation.unmatchedDocuments} approved cash movement(s) have no matched bank statement line.`
-    );
-  const agedReceivables = invoiceSettlementRows(data).filter(
+  if (reconciliation.unmatchedLines > 0) {
+    add({
+      id: 'unmatched-bank-lines',
+      severity: 'medium',
+      category: 'bank',
+      title: `${reconciliation.unmatchedLines} bank statement line(s) need reconciliation.`,
+      detail: 'Use suggestions, manual matching or ignore with a review note.',
+    });
+  }
+  if (reconciliation.unmatchedDocuments > 0) {
+    add({
+      id: 'unmatched-ledger-cash',
+      severity: 'medium',
+      category: 'bank',
+      title: `${reconciliation.unmatchedDocuments} approved cash movement(s) have no matched bank statement line.`,
+      detail: 'Import or capture the missing statement activity before close.',
+    });
+  }
+
+  const settlementRows = invoiceSettlementRows(data);
+  const agedReceivables = settlementRows.filter(
     (row) =>
       row.invoice.direction === 'outbound' &&
       row.outstandingAmount > 0 &&
       row.ageDays > 30
   );
-  if (agedReceivables.length > 0)
-    hints.push(
-      `${agedReceivables.length} customer invoice(s) have been open for more than 30 days.`
-    );
-  const agedPayables = invoiceSettlementRows(data).filter(
+  if (agedReceivables.length > 0) {
+    add({
+      id: 'aged-receivables',
+      severity: 'medium',
+      category: 'receivable',
+      title: `${agedReceivables.length} customer invoice(s) have been open for more than 30 days.`,
+      detail: `Oldest exposed balance: ${formatVnd(
+        Math.max(...agedReceivables.map((row) => row.outstandingAmount))
+      )}.`,
+      invoiceId: agedReceivables[0]?.invoice.id,
+    });
+  }
+  const agedPayables = settlementRows.filter(
     (row) =>
       row.invoice.direction === 'inbound' &&
       row.outstandingAmount > 0 &&
       row.ageDays > 30
   );
-  if (agedPayables.length > 0)
-    hints.push(
-      `${agedPayables.length} supplier invoice(s) have been open for more than 30 days.`
-    );
+  if (agedPayables.length > 0) {
+    add({
+      id: 'aged-payables',
+      severity: 'medium',
+      category: 'payable',
+      title: `${agedPayables.length} supplier invoice(s) have been open for more than 30 days.`,
+      detail: `Largest open supplier balance: ${formatVnd(
+        Math.max(...agedPayables.map((row) => row.outstandingAmount))
+      )}.`,
+      invoiceId: agedPayables[0]?.invoice.id,
+    });
+  }
+
   const duplicateInvoices = new Set<string>();
   const seen = new Set<string>();
   for (const invoice of data.invoices) {
@@ -2067,10 +2268,70 @@ export function reviewWorkspace(data: WorkspaceData): string[] {
     if (seen.has(key)) duplicateInvoices.add(invoice.number);
     seen.add(key);
   }
-  if (duplicateInvoices.size > 0)
-    hints.push(
-      `Possible duplicate invoice numbers: ${[...duplicateInvoices].join(', ')}.`
+  if (duplicateInvoices.size > 0) {
+    add({
+      id: 'duplicate-invoices',
+      severity: 'high',
+      category: 'e-invoice',
+      title: `Possible duplicate invoice numbers: ${[...duplicateInvoices].join(', ')}.`,
+      detail:
+        'Confirm supplier/customer invoice references before posting corrections.',
+    });
+  }
+
+  for (const invoice of data.invoices) {
+    const sourceDocument = data.documents.find(
+      (document) => document.id === invoice.documentId
     );
+    if (
+      (invoice.state === 'issued' || invoice.state === 'adjusted') &&
+      sourceDocument?.status !== 'approved'
+    ) {
+      add({
+        id: `unapproved-einvoice-source-${invoice.id}`,
+        severity: 'high',
+        category: 'e-invoice',
+        title: `${invoice.number} is ${invoice.state} without an approved source document.`,
+        detail:
+          'Approve the source document first or correct the imported workspace state.',
+        documentId: sourceDocument?.id,
+        invoiceId: invoice.id,
+      });
+    }
+    if (
+      invoice.netAmount > 0 &&
+      invoice.state !== 'cancelled' &&
+      sourceDocument?.status === 'approved'
+    ) {
+      const closestRateDifference = [0, 5, 8, 10].reduce(
+        (best, rate) =>
+          Math.min(
+            best,
+            Math.abs(
+              invoice.vatAmount - Math.round((invoice.netAmount * rate) / 100)
+            )
+          ),
+        Number.POSITIVE_INFINITY
+      );
+      if (closestRateDifference > 1) {
+        add({
+          id: `vat-rate-${invoice.id}`,
+          severity: 'medium',
+          category: 'tax',
+          title: `${invoice.number} does not match a standard VAT rate.`,
+          detail: `Net ${formatVnd(invoice.netAmount)} and VAT ${formatVnd(invoice.vatAmount)} differ from 0%, 5%, 8% or 10% by more than integer rounding.`,
+          documentId: sourceDocument.id,
+          invoiceId: invoice.id,
+        });
+      }
+    }
+  }
+
+  return findings;
+}
+
+export function reviewWorkspace(data: WorkspaceData): string[] {
+  const hints = reviewFindings(data).map((finding) => finding.message);
   if (hints.length === 0) hints.push('No offline review exceptions detected.');
   return hints;
 }

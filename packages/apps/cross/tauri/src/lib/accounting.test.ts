@@ -30,6 +30,7 @@ import {
   normalizeWorkspaceData,
   parseBankStatementCsv,
   reorderSuggestions,
+  reviewFindings,
   reviewWorkspace,
   signedInvoiceCorrectionAmounts,
   sumEntries,
@@ -1052,6 +1053,120 @@ describe('workflow and review', () => {
     expect(hints).toContain('duplicate invoice');
   });
 
+  it('produces structured review findings with severity, category and links', () => {
+    const findings = reviewFindings(createSeedWorkspace());
+    expect(
+      findings.find((finding) => finding.id === 'pending-approval')
+    ).toMatchObject({
+      severity: 'medium',
+      category: 'approval',
+    });
+    expect(
+      findings.find((finding) => finding.id === 'low-stock')
+    ).toMatchObject({
+      severity: 'medium',
+      category: 'inventory',
+      itemSku: 'SKU-002',
+    });
+    expect(
+      findings.find((finding) => finding.id === 'aged-receivables')?.invoiceId
+    ).toBe('inv-out-1');
+  });
+
+  it('flags stale drafts as low-severity review findings', () => {
+    const workspace = createSeedWorkspace();
+    workspace.documents = workspace.documents.map((document) =>
+      document.status === 'draft'
+        ? { ...document, date: '2020-01-01' }
+        : document
+    );
+    expect(
+      reviewFindings(workspace).find((finding) => finding.id === 'stale-drafts')
+    ).toMatchObject({
+      severity: 'low',
+      category: 'approval',
+    });
+  });
+
+  it('detects stock mismatches and nonstandard VAT rates', () => {
+    const workspace = createSeedWorkspace();
+    workspace.items = workspace.items.map((item) =>
+      item.sku === 'SKU-001' ? { ...item, onHand: item.onHand + 1 } : item
+    );
+    workspace.invoices = workspace.invoices.map((invoice) =>
+      invoice.id === 'inv-out-1'
+        ? { ...invoice, vatAmount: invoice.vatAmount + 1_000_000 }
+        : invoice
+    );
+
+    const findings = reviewFindings(workspace);
+    expect(
+      findings.find((finding) => finding.id === 'stock-mismatch-SKU-001')
+    ).toMatchObject({
+      severity: 'high',
+      category: 'inventory',
+      itemSku: 'SKU-001',
+    });
+    expect(
+      findings.find((finding) => finding.id === 'vat-rate-inv-out-1')
+    ).toMatchObject({
+      severity: 'medium',
+      category: 'tax',
+      invoiceId: 'inv-out-1',
+      documentId: 'doc-sale-1',
+    });
+  });
+
+  it('detects negative cash, warehouse stock and inconsistent e-invoice sources', () => {
+    const workspace = createSeedWorkspace();
+    workspace.documents.unshift({
+      ...workspace.documents[0],
+      id: 'doc-negative-bank',
+      number: 'PV-NEGATIVE',
+      type: 'payment',
+      entries: [
+        {
+          id: 'negative-expense',
+          accountCode: '642',
+          debit: 3_000_000_000,
+          credit: 0,
+          memo: 'Oversized payment',
+        },
+        {
+          id: 'negative-bank',
+          accountCode: '112',
+          debit: 0,
+          credit: 3_000_000_000,
+          memo: 'Bank overpayment',
+        },
+      ],
+    });
+    workspace.warehouseStocks[0].onHand = -1;
+    workspace.invoices = workspace.invoices.map((invoice) =>
+      invoice.id === 'inv-in-1' ? { ...invoice, state: 'issued' } : invoice
+    );
+
+    const findings = reviewFindings(workspace);
+    expect(findings.some((finding) => finding.id === 'negative-bank')).toBe(
+      true
+    );
+    expect(
+      findings.some((finding) =>
+        finding.id.startsWith('negative-stock-SKU-001')
+      )
+    ).toBe(true);
+    expect(
+      findings.find(
+        (finding) => finding.id === 'unapproved-einvoice-source-inv-in-1'
+      )
+    ).toMatchObject({
+      severity: 'high',
+      category: 'e-invoice',
+      invoiceId: 'inv-in-1',
+      documentId: 'doc-purchase-1',
+    });
+  });
+
   it('returns a clean hint when no exceptions exist and rejects unknown statuses', () => {
     const workspace = createSeedWorkspace();
     workspace.documents = workspace.documents.filter(
@@ -1062,6 +1177,11 @@ describe('workflow and review', () => {
     );
     workspace.items = workspace.items.map((item) => ({
       ...item,
+      onHand: item.reorderPoint,
+    }));
+    workspace.warehouseStocks = workspace.items.map((item) => ({
+      warehouseId: workspace.warehouses[0].id,
+      itemSku: item.sku,
       onHand: item.reorderPoint,
     }));
     const today = new Date().toISOString().slice(0, 10);

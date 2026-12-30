@@ -53,6 +53,11 @@ The repository is a pnpm/Turborepo monorepo.
       <img src="packages/apps/cross/tauri/screenshots/desktop/22-einvoice-adjustment-detail.png" alt="Inventory-aware invoice correction document detail" />
     </td>
     <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/12-ai-review.png" alt="Structured offline AI review workbench" />
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
       <img src="packages/apps/cross/tauri/screenshots/desktop/20-empty-state.png" alt="Helpful empty states in the inventory module" />
     </td>
   </tr>

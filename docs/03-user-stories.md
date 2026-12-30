@@ -53,6 +53,13 @@
 > As a senior accountant, I want documents to pass through an approval state, so
 > that posted entries have been reviewed before reporting.
 
+## Accountant using offline review assistance
+
+> As an accountant, I want deterministic offline findings grouped by severity
+> and accounting category, with links back to source documents, so that I can
+> prioritize ledger, inventory, bank, tax and e-invoice exceptions without
+> sending my books to a network service or allowing automatic postings.
+
 ## Auditor of correctness
 
 > As a careful user, I want every calculation reproducible and testable, so that

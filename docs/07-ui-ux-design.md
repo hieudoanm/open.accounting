@@ -28,6 +28,9 @@ Desktop-first workspace layout inside the Tauri shell.
 - Empty modules explain what is missing and how to populate it; operational and
   import failures appear as dismissible inline error banners, with route error
   boundaries as the final recovery surface
+- AI review is a severity/category-filtered exception workbench rather than a
+  chatbot: findings explain the issue, expose linked source-document drill-down
+  where available, and state clearly that deterministic assistance never posts
 
 ## Conventions
 

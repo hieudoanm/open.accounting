@@ -29,7 +29,8 @@ Implemented first slice:
   review
 - loading skeleton, empty-state and recoverable error-state surfaces
 - trial balance, income statement, VAT, cash and inventory positions
-- document detail drill-down, fixed asset, tax and offline review surfaces
+- document detail drill-down, fixed asset, tax and structured offline review
+  surfaces
 - JSON export/import/reset persistence in browser/webview `localStorage`
 
 Later modules should follow `docs/10-implementation-plan.md` and remain vertical

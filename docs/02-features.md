@@ -45,7 +45,8 @@ Implemented local-first slices:
   and reorder-point purchase suggestions
 - trial balance, income statement, VAT summary, inventory valuation and
   fixed-asset register surfaces
-- deterministic offline review hints plus JSON import/export/reset
+- structured offline review findings grouped by severity and category, with
+  source-document drill-down where applicable, plus JSON import/export/reset
 - application-level loading skeletons, empty states and recoverable error
   banners/boundaries
 

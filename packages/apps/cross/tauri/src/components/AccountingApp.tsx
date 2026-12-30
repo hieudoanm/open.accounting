@@ -44,6 +44,7 @@ import {
   monthlyDepreciation,
   netBookValue,
   reorderSuggestions,
+  reviewFindings,
   reviewWorkspace,
   sumEntries,
   taxSummary,
@@ -54,6 +55,7 @@ import {
   type InvoiceCorrectionInput,
   warehouseStockSummary,
   type InvoiceSettlementRow,
+  type ReviewCategory,
 } from '@/lib/accounting';
 import LoadingSkeleton from '@/components/LoadingSkeleton';
 import { useAccounting } from '@/lib/useAccounting';
@@ -2315,6 +2317,171 @@ function Reports({ data }: { data: WorkspaceData }) {
   );
 }
 
+function ReviewWorkspaceCard({
+  data,
+  onViewDocument,
+}: {
+  data: WorkspaceData;
+  onViewDocument: (documentId: string) => void;
+}) {
+  const [categoryFilter, setCategoryFilter] = useState<'all' | ReviewCategory>(
+    'all'
+  );
+  const findings = useMemo(() => reviewFindings(data), [data]);
+  const categories = useMemo(
+    () => [...new Set(findings.map((finding) => finding.category))],
+    [findings]
+  );
+  const activeCategory = categories.includes(categoryFilter as ReviewCategory)
+    ? categoryFilter
+    : 'all';
+  const visibleFindings = findings.filter(
+    (finding) => activeCategory === 'all' || finding.category === activeCategory
+  );
+  const severityOrder = { high: 0, medium: 1, low: 2 };
+  const counts = {
+    high: findings.filter((finding) => finding.severity === 'high').length,
+    medium: findings.filter((finding) => finding.severity === 'medium').length,
+    low: findings.filter((finding) => finding.severity === 'low').length,
+  };
+  const categoryLabel = (category: ReviewCategory) =>
+    category === 'e-invoice'
+      ? 'E-invoice'
+      : category.charAt(0).toUpperCase() + category.slice(1);
+  const severityBadge = {
+    high: 'badge-error',
+    medium: 'badge-warning',
+    low: 'badge-neutral',
+  };
+
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black">Offline-assisted review</h2>
+          <p className="text-base-content/55 mt-1 max-w-2xl text-sm">
+            Deterministic local checks organize exceptions by severity, category
+            and source document. They assist review and never post
+            automatically.
+          </p>
+        </div>
+        <span className="badge badge-neutral badge-outline font-semibold">
+          {findings.length} finding(s)
+        </span>
+      </div>
+
+      <div className="mt-5 grid gap-3 sm:grid-cols-3">
+        {(
+          [
+            ['High', counts.high, 'text-error'],
+            ['Medium', counts.medium, 'text-warning'],
+            ['Low', counts.low, 'text-base-content/60'],
+          ] as const
+        ).map(([label, count, className]) => (
+          <div key={label} className="bg-base-200 rounded-2xl p-4">
+            <p className="text-base-content/50 text-xs font-bold tracking-[0.18em] uppercase">
+              {label} severity
+            </p>
+            <p className={cx('mt-2 font-mono text-2xl font-black', className)}>
+              {count}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-5 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={cx(
+            'btn btn-sm',
+            activeCategory === 'all' ? 'btn-neutral' : 'btn-ghost'
+          )}
+          onClick={() => setCategoryFilter('all')}>
+          All categories
+        </button>
+        {categories.map((category) => (
+          <button
+            key={category}
+            type="button"
+            className={cx(
+              'btn btn-sm capitalize',
+              activeCategory === category ? 'btn-neutral' : 'btn-ghost'
+            )}
+            onClick={() => setCategoryFilter(category)}>
+            {categoryLabel(category)}
+          </button>
+        ))}
+      </div>
+
+      {visibleFindings.length === 0 ? (
+        <div className="mt-5">
+          <EmptyState
+            title="No review findings"
+            body="The deterministic offline checks did not find exceptions in the current workspace or selected category."
+          />
+        </div>
+      ) : (
+        <ul className="mt-5 space-y-3">
+          {[...visibleFindings]
+            .sort(
+              (left, right) =>
+                severityOrder[left.severity] - severityOrder[right.severity]
+            )
+            .map((finding) => {
+              const linkedDocumentId =
+                finding.documentId ??
+                data.invoices.find(
+                  (invoice) => invoice.id === finding.invoiceId
+                )?.documentId;
+              return (
+                <li
+                  key={finding.id}
+                  className="border-base-300 bg-base-100 rounded-2xl border p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="flex min-w-0 gap-3">
+                      <PiRobot className="text-primary mt-1 size-5 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={cx(
+                              'badge badge-sm font-semibold',
+                              severityBadge[finding.severity]
+                            )}>
+                            {finding.severity}
+                          </span>
+                          <span className="badge badge-sm badge-outline capitalize">
+                            {categoryLabel(finding.category)}
+                          </span>
+                          {finding.itemSku ? (
+                            <span className="badge badge-sm badge-ghost font-mono">
+                              {finding.itemSku}
+                            </span>
+                          ) : null}
+                        </div>
+                        <h3 className="mt-2 font-bold">{finding.title}</h3>
+                        <p className="text-base-content/60 mt-1 text-sm">
+                          {finding.detail}
+                        </p>
+                      </div>
+                    </div>
+                    {linkedDocumentId ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline"
+                        onClick={() => onViewDocument(linkedDocumentId)}>
+                        <PiEye /> View document
+                      </button>
+                    ) : null}
+                  </div>
+                </li>
+              );
+            })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
 export default function AccountingApp() {
   const accounting = useAccounting();
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
@@ -2979,37 +3146,7 @@ export default function AccountingApp() {
     );
   } else if (activeModule === 'assistant') {
     content = (
-      <Card>
-        <h2 className="text-lg font-black">Offline-assisted review</h2>
-        <p className="text-base-content/55 mt-1 text-sm">
-          Deterministic local checks. They assist review and never post
-          automatically.
-        </p>
-        {(() => {
-          const hints = reviewWorkspace(data).filter(
-            (hint) => hint !== 'No offline review exceptions detected.'
-          );
-          return hints.length === 0 ? (
-            <div className="mt-5">
-              <EmptyState
-                title="No review findings"
-                body="The deterministic offline checks did not find exceptions in the current workspace."
-              />
-            </div>
-          ) : (
-            <ul className="mt-5 space-y-3">
-              {hints.map((hint) => (
-                <li
-                  key={hint}
-                  className="bg-base-200 flex gap-3 rounded-2xl p-4 text-sm">
-                  <PiRobot className="text-primary mt-0.5 shrink-0" />
-                  {hint}
-                </li>
-              ))}
-            </ul>
-          );
-        })()}
-      </Card>
+      <ReviewWorkspaceCard data={data} onViewDocument={setSelectedDocumentId} />
     );
   } else {
     content = (

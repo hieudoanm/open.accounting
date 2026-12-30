@@ -78,3 +78,5 @@ schema key for future migrations.
   document can match at most one statement line; matches require the same signed
   integer cash amount. Statement CSV imports use date, reference, description
   and signed integer amount columns, and invalid files are rejected atomically
+- Offline review findings are derived, never persisted or posted: they must link
+  to source entities where possible and be reproducible from workspace data

@@ -312,6 +312,170 @@ function invoiceActions(invoice: Invoice): Array<{
   return [];
 }
 
+function ApprovalsQueue({
+  data,
+  accounting,
+  onView,
+}: {
+  data: WorkspaceData;
+  accounting: AccountingState;
+  onView: (id: string) => void;
+}) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const [feedback, setFeedback] = useState<{
+    approved: string[];
+    failed: { number: string; error: string }[];
+  } | null>(null);
+  const documents = data.documents.filter(
+    (document) => document.status === 'pendingApproval'
+  );
+  const allSelected =
+    documents.length > 0 &&
+    documents.every((document) => selected.includes(document.id));
+  const toggleAll = () => {
+    setSelected(allSelected ? [] : documents.map((document) => document.id));
+    setFeedback(null);
+  };
+  const toggle = (documentId: string) => {
+    setSelected((current) =>
+      current.includes(documentId)
+        ? current.filter((id) => id !== documentId)
+        : [...current, documentId]
+    );
+    setFeedback(null);
+  };
+  const approveSelected = () => {
+    const outcome = accounting.approveDocuments(selected);
+    setFeedback(outcome);
+    setSelected([]);
+  };
+  const selectedCount = selected.length;
+  return (
+    <>
+      <Card className="mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-black">Bulk approval</h2>
+            <p className="text-base-content/50 mt-1 text-sm">
+              Select documents below and approve them in one batch. Each
+              document is validated in sequence — liquidity, inventory and
+              settlement checks see the approvals that came before it in the
+              batch.
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            {selectedCount > 0 ? (
+              <span className="badge badge-neutral">
+                {selectedCount} selected
+              </span>
+            ) : null}
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              disabled={selectedCount === 0}
+              onClick={approveSelected}>
+              <PiCheckCircle /> Approve selected
+            </button>
+          </div>
+        </div>
+        {feedback ? (
+          <div className="mt-3 space-y-1 text-sm">
+            {feedback.approved.length > 0 ? (
+              <p className="text-success">
+                Approved: {feedback.approved.join(', ')}.
+              </p>
+            ) : null}
+            {feedback.failed.map((failure) => (
+              <p key={failure.number} className="text-error">
+                {failure.number}: {failure.error}
+              </p>
+            ))}
+            {feedback.approved.length === 0 && feedback.failed.length === 0 ? (
+              <p className="text-base-content/50">Nothing was approved.</p>
+            ) : null}
+          </div>
+        ) : null}
+      </Card>
+      {documents.length === 0 ? (
+        <EmptyState
+          title="Approval queue clear"
+          body="Submit documents for approval and they will wait here for review."
+        />
+      ) : (
+        <div className="border-base-300 overflow-x-auto rounded-2xl border">
+          <table className="table-sm table">
+            <thead>
+              <tr>
+                <th>
+                  <input
+                    type="checkbox"
+                    className="checkbox checkbox-sm"
+                    aria-label="Select all pending documents"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                  />
+                </th>
+                <th>Number</th>
+                <th>Date</th>
+                <th>Party</th>
+                <th>Description</th>
+                <th className="text-right">Amount</th>
+                <th className="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {documents.map((document) => (
+                <tr key={document.id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      className="checkbox checkbox-sm"
+                      aria-label={`Select ${document.number}`}
+                      checked={selected.includes(document.id)}
+                      onChange={() => toggle(document.id)}
+                    />
+                  </td>
+                  <td className="font-mono font-bold">{document.number}</td>
+                  <td className="font-mono">{document.date}</td>
+                  <td>{partyName(data, document.partyId)}</td>
+                  <td className="max-w-xs truncate">{document.description}</td>
+                  <td className="text-right font-mono font-bold">
+                    {formatVnd(documentTotal(document))}
+                  </td>
+                  <td>
+                    <div className="flex justify-end gap-1">
+                      <button
+                        className="btn btn-xs btn-ghost btn-square"
+                        aria-label={`View ${document.number}`}
+                        onClick={() => onView(document.id)}>
+                        <PiEye />
+                      </button>
+                      <button
+                        className="btn btn-xs btn-primary"
+                        onClick={() =>
+                          accounting.transitionDocument(document.id, 'approved')
+                        }>
+                        Approve
+                      </button>
+                      <button
+                        className="btn btn-xs btn-ghost"
+                        onClick={() =>
+                          accounting.transitionDocument(document.id, 'draft')
+                        }>
+                        Return
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
 function DocumentsTable({
   data,
   documents,
@@ -4309,12 +4473,9 @@ export default function AccountingApp() {
     );
   } else if (activeModule === 'approvals')
     content = (
-      <DocumentsTable
+      <ApprovalsQueue
         data={data}
-        documents={data.documents.filter(
-          (document) => document.status === 'pendingApproval'
-        )}
-        onTransition={transition}
+        accounting={accounting}
         onView={setSelectedDocumentId}
       />
     );

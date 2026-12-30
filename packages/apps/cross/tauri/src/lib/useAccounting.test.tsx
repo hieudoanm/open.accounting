@@ -1651,6 +1651,101 @@ describe('useAccounting workspace operations', () => {
     ).toHaveLength(0);
   });
 
+  it('bulk-approves valid documents and reports per-document failures', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    // submit all drafts so they become approvable
+    const drafts = result.current.data.documents.filter(
+      (document) => document.status === 'draft'
+    );
+    for (const document of drafts) {
+      act(() => {
+        result.current.transitionDocument(document.id, 'pendingApproval');
+      });
+    }
+    const pending = result.current.data.documents.filter(
+      (document) => document.status === 'pendingApproval'
+    );
+    expect(pending.length).toBeGreaterThan(1);
+
+    let outcome!: ReturnType<typeof result.current.approveDocuments>;
+    act(() => {
+      outcome = result.current.approveDocuments([
+        ...pending.map((document) => document.id),
+        'missing-id',
+      ]);
+    });
+    expect(outcome.approved.length).toBe(pending.length);
+    expect(outcome.failed).toHaveLength(1);
+    expect(outcome.failed[0].error).toContain('not found');
+    expect(
+      result.current.data.documents.filter(
+        (document) => document.status === 'pendingApproval'
+      )
+    ).toHaveLength(0);
+  });
+
+  it('bulk approval threads liquidity so joint overdrafts fail', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const cash = result.current.data.accounts.find(
+      (account) => account.code === '112'
+    );
+    expect(cash).toBeDefined();
+    const bankPosition = result.current.data.documents
+      .filter((document) => document.status === 'approved')
+      .flatMap((document) => document.entries)
+      .filter((entry) => entry.accountCode === '112')
+      .reduce((total, entry) => total + entry.debit - entry.credit, 0);
+    expect(bankPosition).toBeGreaterThan(0);
+
+    // create two payments that each fit in the bank balance but jointly overdraw
+    const amount = Math.floor(bankPosition / 2) + 1;
+    const ids: string[] = [];
+    for (const label of ['first', 'second']) {
+      act(() => {
+        ids.push(
+          result.current.createDocument({
+            type: 'payment',
+            number: `PAY-BULK-${label}`,
+            date: '2026-12-20',
+            description: `bulk liquidity probe ${label}`,
+            entries: [
+              {
+                id: 'e1',
+                accountCode: '642',
+                debit: amount,
+                credit: 0,
+                memo: '',
+              },
+              {
+                id: 'e2',
+                accountCode: '112',
+                debit: 0,
+                credit: amount,
+                memo: '',
+              },
+            ],
+          })
+        );
+      });
+    }
+    for (const id of ids) {
+      act(() => {
+        result.current.transitionDocument(id, 'pendingApproval');
+      });
+    }
+    let outcome!: ReturnType<typeof result.current.approveDocuments>;
+    act(() => {
+      outcome = result.current.approveDocuments(ids);
+    });
+    // exactly one approval succeeds; the second is rejected by liquidity
+    expect(outcome.approved).toHaveLength(1);
+    expect(outcome.failed).toHaveLength(1);
+    expect(outcome.failed[0].error).toContain('overdraw');
+  });
+
   it('generates due recurring documents as drafts and advances dates', async () => {
     const { result } = renderHook(() => useAccounting());
     await waitFor(() => expect(result.current.hydrated).toBe(true));

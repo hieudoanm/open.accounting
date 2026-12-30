@@ -76,6 +76,13 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Chief accountant clearing the approval queue
+
+> As a chief accountant, I want to select a batch of reviewed documents and
+> approve them together — with each one still validated in sequence against
+> the evolving ledger — so month-end queues clear quickly without weakening
+> liquidity or inventory controls.
+
 ## Accountant finding a document
 
 > As an accountant, I want to search all documents by number, party or

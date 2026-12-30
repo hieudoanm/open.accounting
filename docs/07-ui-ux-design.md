@@ -40,6 +40,9 @@ Desktop-first workspace layout inside the Tauri shell.
   amount, current-period document state and a queueing action that hands the
   settlement to the approval queue, plus a VAT payment card with the
   outstanding payable balance, pending-payment state and a queueing action
+- The approvals module exposes bulk selection with batch approval, sequential
+  validation semantics and per-document failure reporting alongside the
+  per-row approve/return actions
 - Master data exposes per-party account statements as inline drill-down cards
   with control-account postings, running balances and document-detail
   navigation

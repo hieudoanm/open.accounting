@@ -130,6 +130,9 @@
 - Global document search: ranked matching across numbers, parties and
   descriptions from the header, with keyboard navigation into document
   detail
+- Bulk approval operations: queue-level multi-selection with batch
+  approval threading evolving liquidity, inventory and settlement state,
+  plus per-document failure reporting
 
 ## Next
 

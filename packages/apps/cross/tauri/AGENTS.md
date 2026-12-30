@@ -56,6 +56,7 @@ Implemented first slice:
 - document attachment metadata registry linked from document detail views
 - printable voucher previews with amount-in-words totals and print CSS
 - global ranked document search from the application header
+- bulk approval queue threading sequential validation across batches
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

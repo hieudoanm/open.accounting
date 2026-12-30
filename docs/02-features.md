@@ -74,6 +74,7 @@ Implemented local-first slices:
 - document attachment metadata registry linked to documents in any status
 - printable vouchers with amount-in-words totals and signature blocks
 - global ranked document search from the application header
+- bulk approval with sequential validation and per-document failure reporting
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

@@ -135,6 +135,13 @@ try {
   ];
   for (const [label, file] of modules) {
     await openModule(label);
+    if (label === 'Approvals') {
+      await page
+        .locator('input[aria-label="Select all pending documents"]')
+        .check()
+        .catch(() => undefined);
+      await page.waitForTimeout(200);
+    }
     await save(file);
   }
 

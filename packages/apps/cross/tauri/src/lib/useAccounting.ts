@@ -140,6 +140,10 @@ export interface AccountingState {
   unmatchBankStatementLine: (lineId: string) => void;
   setBankStatementLineIgnored: (lineId: string, ignored: boolean) => void;
   transitionDocument: (documentId: string, next: DocumentStatus) => void;
+  approveDocuments: (documentIds: string[]) => {
+    approved: string[];
+    failed: { number: string; error: string }[];
+  };
   transitionInvoice: (invoiceId: string, next: Invoice['state']) => void;
   exportWorkspace: () => string;
   importWorkspace: (json: string) => void;
@@ -821,6 +825,140 @@ export function useAccounting(): AccountingState {
     []
   );
 
+  function applyDocumentApproval(
+    workspace: WorkspaceData,
+    document: AccountingDocument
+  ): WorkspaceData {
+    const errors = validateDocument(document, workspace.accounts);
+    if (errors.length > 0) throw new Error(errors.join(' '));
+    const settlementErrors = validateInvoiceSettlement(
+      workspace,
+      document,
+      document.id
+    );
+    if (settlementErrors.length > 0)
+      throw new Error(settlementErrors.join(' '));
+    const inventoryErrors = [
+      ...validateInventoryAdjustment(workspace, document),
+      ...validateInventoryTransfer(workspace, document),
+    ];
+    if (inventoryErrors.length > 0) throw new Error(inventoryErrors.join(' '));
+    const depreciationErrors = validateDepreciationDocument(
+      workspace,
+      document,
+      document.id
+    );
+    if (depreciationErrors.length > 0) {
+      throw new Error(depreciationErrors.join(' '));
+    }
+    const correctionErrors = validateInvoiceCorrection(
+      workspace,
+      document,
+      document.id
+    );
+    if (correctionErrors.length > 0)
+      throw new Error(correctionErrors.join(' '));
+    const disposalErrors = validateAssetDisposalDocument(
+      workspace,
+      document,
+      document.id
+    );
+    if (disposalErrors.length > 0) throw new Error(disposalErrors.join(' '));
+    const vatSettlementErrors = validateVatSettlementDocument(
+      workspace,
+      document,
+      document.id
+    );
+    if (vatSettlementErrors.length > 0) {
+      throw new Error(vatSettlementErrors.join(' '));
+    }
+    const incomeClosingErrors = validateIncomeClosingDocument(
+      workspace,
+      document,
+      document.id
+    );
+    if (incomeClosingErrors.length > 0) {
+      throw new Error(incomeClosingErrors.join(' '));
+    }
+    const openingBalanceErrors = validateOpeningBalanceDocument(
+      workspace,
+      document
+    );
+    if (openingBalanceErrors.length > 0) {
+      throw new Error(openingBalanceErrors.join(' '));
+    }
+    const vatPaymentErrors = validateVatPaymentDocument(workspace, document);
+    if (vatPaymentErrors.length > 0) {
+      throw new Error(vatPaymentErrors.join(' '));
+    }
+    const liquidityErrors = validateCashLiquidity(
+      workspace,
+      document,
+      document.id
+    );
+    if (liquidityErrors.length > 0) throw new Error(liquidityErrors.join(' '));
+
+    const inventoryMovement = applyInventoryMovement(workspace, document);
+    const correctedInvoice = document.correctedInvoiceId
+      ? workspace.invoices.find(
+          (invoice) => invoice.id === document.correctedInvoiceId
+        )
+      : undefined;
+    const correctionState =
+      document.type === 'invoiceCancellation'
+        ? 'cancelled'
+        : document.type === 'invoiceAdjustment'
+          ? 'adjusted'
+          : undefined;
+    return {
+      ...workspace,
+      items: inventoryMovement?.items ?? workspace.items,
+      warehouseStocks:
+        inventoryMovement?.warehouseStocks ?? workspace.warehouseStocks,
+      fixedAssets:
+        document.fixedAssetId && document.type === 'journal'
+          ? workspace.fixedAssets.map((asset) =>
+              asset.id === document.fixedAssetId
+                ? {
+                    ...asset,
+                    elapsedMonths: Math.min(
+                      asset.elapsedMonths + 1,
+                      asset.usefulLifeMonths
+                    ),
+                  }
+                : asset
+            )
+          : document.type === 'assetDisposal'
+            ? workspace.fixedAssets.map((asset) =>
+                asset.id === document.fixedAssetId
+                  ? { ...asset, status: 'disposed' as const }
+                  : asset
+              )
+            : workspace.fixedAssets,
+      invoices:
+        correctionState && correctedInvoice
+          ? workspace.invoices.map((invoice) =>
+              invoice.id === correctedInvoice.id
+                ? { ...invoice, state: correctionState }
+                : invoice
+            )
+          : workspace.invoices,
+      documents: workspace.documents.map((candidate) => {
+        if (candidate.id === document.id) {
+          return {
+            ...candidate,
+            status: 'approved' as const,
+            approvedAt: new Date().toISOString(),
+          };
+        }
+        if (correctionState && correctedInvoice?.documentId === candidate.id) {
+          return { ...candidate, eInvoiceState: correctionState };
+        }
+        return candidate;
+      }),
+    };
+  }
+
   const transitionDocument = useCallback(
     (documentId: string, next: DocumentStatus) => {
       const document = data.documents.find(
@@ -833,156 +971,59 @@ export function useAccounting(): AccountingState {
         );
       }
       if (next === 'approved') {
-        const errors = validateDocument(document, data.accounts);
-        if (errors.length > 0) throw new Error(errors.join(' '));
-        const settlementErrors = validateInvoiceSettlement(
-          data,
-          document,
-          documentId
-        );
-        if (settlementErrors.length > 0) {
-          throw new Error(settlementErrors.join(' '));
-        }
-        const inventoryErrors = [
-          ...validateInventoryAdjustment(data, document),
-          ...validateInventoryTransfer(data, document),
-        ];
-        if (inventoryErrors.length > 0) {
-          throw new Error(inventoryErrors.join(' '));
-        }
-        const depreciationErrors = validateDepreciationDocument(
-          data,
-          document,
-          documentId
-        );
-        if (depreciationErrors.length > 0) {
-          throw new Error(depreciationErrors.join(' '));
-        }
-        const correctionErrors = validateInvoiceCorrection(
-          data,
-          document,
-          documentId
-        );
-        if (correctionErrors.length > 0) {
-          throw new Error(correctionErrors.join(' '));
-        }
-        const disposalErrors = validateAssetDisposalDocument(
-          data,
-          document,
-          documentId
-        );
-        if (disposalErrors.length > 0) {
-          throw new Error(disposalErrors.join(' '));
-        }
-        const vatSettlementErrors = validateVatSettlementDocument(
-          data,
-          document,
-          documentId
-        );
-        if (vatSettlementErrors.length > 0) {
-          throw new Error(vatSettlementErrors.join(' '));
-        }
-        const incomeClosingErrors = validateIncomeClosingDocument(
-          data,
-          document,
-          documentId
-        );
-        if (incomeClosingErrors.length > 0) {
-          throw new Error(incomeClosingErrors.join(' '));
-        }
-        const openingBalanceErrors = validateOpeningBalanceDocument(
-          data,
-          document
-        );
-        if (openingBalanceErrors.length > 0) {
-          throw new Error(openingBalanceErrors.join(' '));
-        }
-        const vatPaymentErrors = validateVatPaymentDocument(data, document);
-        if (vatPaymentErrors.length > 0) {
-          throw new Error(vatPaymentErrors.join(' '));
-        }
-        const liquidityErrors = validateCashLiquidity(
-          data,
-          document,
-          documentId
-        );
-        if (liquidityErrors.length > 0) {
-          throw new Error(liquidityErrors.join(' '));
-        }
-        applyInventoryMovement(data, document);
+        // Throws synchronously on validation errors; the result is
+        // recomputed against current state inside the updater.
+        applyDocumentApproval(data, document);
       }
       setData((current) => {
-        const inventoryMovement =
-          next === 'approved'
-            ? applyInventoryMovement(current, document)
-            : null;
-        const correctedInvoice = document.correctedInvoiceId
-          ? current.invoices.find(
-              (invoice) => invoice.id === document.correctedInvoiceId
-            )
-          : undefined;
-        const correctionState =
-          next === 'approved' && document.type === 'invoiceCancellation'
-            ? 'cancelled'
-            : next === 'approved' && document.type === 'invoiceAdjustment'
-              ? 'adjusted'
-              : undefined;
+        if (next === 'approved') {
+          return applyDocumentApproval(current, document);
+        }
         return {
           ...current,
-          items: inventoryMovement?.items ?? current.items,
-          warehouseStocks:
-            inventoryMovement?.warehouseStocks ?? current.warehouseStocks,
-          fixedAssets:
-            next === 'approved' &&
-            document.fixedAssetId &&
-            document.type === 'journal'
-              ? current.fixedAssets.map((asset) =>
-                  asset.id === document.fixedAssetId
-                    ? {
-                        ...asset,
-                        elapsedMonths: Math.min(
-                          asset.elapsedMonths + 1,
-                          asset.usefulLifeMonths
-                        ),
-                      }
-                    : asset
-                )
-              : next === 'approved' && document.type === 'assetDisposal'
-                ? current.fixedAssets.map((asset) =>
-                    asset.id === document.fixedAssetId
-                      ? { ...asset, status: 'disposed' as const }
-                      : asset
-                  )
-                : current.fixedAssets,
-          invoices:
-            correctionState && correctedInvoice
-              ? current.invoices.map((invoice) =>
-                  invoice.id === correctedInvoice.id
-                    ? { ...invoice, state: correctionState }
-                    : invoice
-                )
-              : current.invoices,
-          documents: current.documents.map((candidate) => {
-            if (candidate.id === documentId) {
-              return {
-                ...candidate,
-                status: next,
-                approvedAt:
-                  next === 'approved'
-                    ? new Date().toISOString()
-                    : candidate.approvedAt,
-              };
-            }
-            if (
-              correctionState &&
-              correctedInvoice?.documentId === candidate.id
-            ) {
-              return { ...candidate, eInvoiceState: correctionState };
-            }
-            return candidate;
-          }),
+          documents: current.documents.map((candidate) =>
+            candidate.id === documentId
+              ? { ...candidate, status: next }
+              : candidate
+          ),
         };
       });
+    },
+    [data]
+  );
+
+  const approveDocuments = useCallback(
+    (documentIds: string[]) => {
+      let workspace = data;
+      const approved: string[] = [];
+      const failed: { number: string; error: string }[] = [];
+      for (const documentId of documentIds) {
+        const document = workspace.documents.find(
+          (candidate) => candidate.id === documentId
+        );
+        if (!document) {
+          failed.push({ number: documentId, error: 'Document not found.' });
+          continue;
+        }
+        if (!canTransition(document.status, 'approved')) {
+          failed.push({
+            number: document.number,
+            error: `Cannot approve a ${document.status} document.`,
+          });
+          continue;
+        }
+        try {
+          workspace = applyDocumentApproval(workspace, document);
+          approved.push(document.number);
+        } catch (cause) {
+          failed.push({
+            number: document.number,
+            error: cause instanceof Error ? cause.message : String(cause),
+          });
+        }
+      }
+      if (approved.length > 0) setData(workspace);
+      return { approved, failed };
     },
     [data]
   );
@@ -1447,6 +1488,7 @@ export function useAccounting(): AccountingState {
     unmatchBankStatementLine,
     setBankStatementLineIgnored,
     transitionDocument,
+    approveDocuments,
     transitionInvoice,
     exportWorkspace,
     importWorkspace,

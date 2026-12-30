@@ -2782,6 +2782,76 @@ export function amountInWords(amount: number): string {
 }
 
 /** Ranked document search across numbers, parties and descriptions. */
+/** RFC-4180-style CSV row serialisation for report exports. */
+export function csvEscape(value: string | number): string {
+  const text = String(value);
+  if (/[",\n]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
+}
+
+export function toCsv(rows: Array<Array<string | number>>): string {
+  return rows.map((row) => row.map(csvEscape).join(',')).join('\n');
+}
+
+export function trialBalanceCsv(rows: TrialBalanceRow[]): string {
+  return toCsv([
+    ['Account', 'Name', 'Debit', 'Credit'],
+    ...rows.map((row) => [
+      row.account.code,
+      row.account.name,
+      row.debit,
+      row.credit,
+    ]),
+  ]);
+}
+
+export function generalLedgerCsv(rows: GeneralLedgerRow[]): string {
+  return toCsv([
+    ['Date', 'Document', 'Description', 'Debit', 'Credit', 'Balance'],
+    ...rows.map((row) => [
+      row.date,
+      row.documentType === 'opening' ? 'Opening balance' : row.documentNumber,
+      row.description,
+      row.debit,
+      row.credit,
+      row.balance,
+    ]),
+  ]);
+}
+
+export function invoiceSettlementCsv(rows: InvoiceSettlementRow[]): string {
+  return toCsv([
+    [
+      'Invoice',
+      'Source',
+      'Party',
+      'Date',
+      'Due date',
+      'Gross',
+      'Settled',
+      'Outstanding',
+      'Age days',
+      'Bucket',
+      'Overdue',
+    ],
+    ...rows.map((row) => [
+      row.invoice.number,
+      row.sourceDocument.number,
+      row.partyName,
+      row.invoice.date,
+      row.dueDate,
+      row.grossAmount,
+      row.settledAmount,
+      row.outstandingAmount,
+      row.ageDays,
+      row.agingBucket,
+      row.overdue ? 'yes' : 'no',
+    ]),
+  ]);
+}
+
 export function searchDocuments(
   data: WorkspaceData,
   query: string,

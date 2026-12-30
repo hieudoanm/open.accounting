@@ -77,6 +77,7 @@ Implemented local-first slices:
 - bulk approval with sequential validation and per-document failure reporting
 - invoice payment terms with due dates, overdue detection and due-aware forecasting
 - derived audit trail with chronological operational history and drill-down
+- CSV exports for trial balance, general ledgers and settlement aging
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

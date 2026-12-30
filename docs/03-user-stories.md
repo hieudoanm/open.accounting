@@ -76,6 +76,12 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant working in spreadsheets
+
+> As an accountant, I want one-click CSV exports of the trial balance,
+> account ledgers and invoice aging, so I can analyse positions in a
+> spreadsheet or hand them to a tax advisor without retyping anything.
+
 ## Auditor reviewing operational history
 
 > As an auditor, I want a chronological trail of everything that happened in

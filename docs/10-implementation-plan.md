@@ -138,6 +138,8 @@
   forecast placement
 - Audit trail: chronological operational history derived from document,
   note and attachment timestamps with document drill-down
+- Report CSV exports: RFC-4180 exports for trial balance, general ledgers
+  and settlement aging with period-aware filenames
 
 ## Next
 

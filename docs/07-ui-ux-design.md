@@ -32,7 +32,8 @@ Desktop-first workspace layout inside the Tauri shell.
   rows drill into per-item stock cards with warehouse scoping
 - Reports expose trial-balance rows as drill-down targets opening a per-account
   general ledger with running balances; ledger rows open the source document
-  detail
+  detail; trial balance, ledger and aging cards carry CSV export actions with
+  period-aware filenames
 - Reports present a balance sheet with a balanced/out-of-balance badge and a
   period-end income-closing card with closable totals, current-period document
   state and a queueing action

@@ -59,6 +59,7 @@ Implemented first slice:
 - bulk approval queue threading sequential validation across batches
 - invoice payment terms with due dates, overdue detection and due-aware
 - derived audit trail module with chronological operational history forecasting
+- CSV exports for trial balance, general ledgers and settlement aging
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

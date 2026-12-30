@@ -43,6 +43,9 @@ import {
   cashPosition,
   documentInvoiceAmounts,
   validateDocumentDuplication,
+  trialBalanceCsv,
+  generalLedgerCsv,
+  invoiceSettlementCsv,
   auditTrail,
   amountInWords,
   searchDocuments,
@@ -1076,6 +1079,16 @@ function BankReconciliationCard({
       )}
     </Card>
   );
+}
+
+function downloadCsv(filename: string, csv: string) {
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const anchor = window.document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  URL.revokeObjectURL(url);
 }
 
 function DocumentSearch({
@@ -3415,6 +3428,17 @@ function AgingReport({ data }: { data: WorkspaceData }) {
           <span className="badge badge-outline">
             {openInvoiceCount} open invoice(s)
           </span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            onClick={() =>
+              downloadCsv(
+                `aging${asOfInput ? `-${asOfInput}` : ''}.csv`,
+                invoiceSettlementCsv(rows)
+              )
+            }>
+            <PiDownloadSimple /> CSV
+          </button>
         </div>
       </div>
       {asOfInput ? (
@@ -3884,9 +3908,22 @@ function Reports({
       </div>
       <div className="grid gap-4 xl:grid-cols-[1.35fr_0.65fr]">
         <Card>
-          <h2 className="text-lg font-black">
-            Trial balance{period ? ' (as of period end)' : ''}
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-black">
+              Trial balance{period ? ' (as of period end)' : ''}
+            </h2>
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={() =>
+                downloadCsv(
+                  `trial-balance${period ? `-${period}` : ''}.csv`,
+                  trialBalanceCsv(rows)
+                )
+              }>
+              <PiDownloadSimple /> CSV
+            </button>
+          </div>
           <div className="mt-4 overflow-x-auto">
             <table className="table-sm table">
               <thead>
@@ -4014,12 +4051,25 @@ function Reports({
                 in the account&apos;s normal direction.
               </p>
             </div>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => setLedgerAccountCode(null)}>
-              Close ledger
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={() =>
+                  downloadCsv(
+                    `ledger-${ledgerAccount.code}${period ? `-${period}` : ''}.csv`,
+                    generalLedgerCsv(ledgerRows)
+                  )
+                }>
+                <PiDownloadSimple /> CSV
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => setLedgerAccountCode(null)}>
+                Close ledger
+              </button>
+            </div>
           </div>
           {ledgerRows.length === 0 ? (
             <EmptyState

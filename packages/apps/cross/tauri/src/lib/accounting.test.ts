@@ -6,6 +6,10 @@ import {
   invoiceDueDate,
   validatePaymentTerms,
   auditTrail,
+  csvEscape,
+  trialBalanceCsv,
+  generalLedgerCsv,
+  invoiceSettlementCsv,
   amountInWords,
   applyInventoryMovement,
   approvedDocuments,
@@ -3379,5 +3383,43 @@ describe('audit trail', () => {
     expect(
       auditTrail(orphaned).every((event) => event.documentId !== 'missing')
     ).toBe(true);
+  });
+});
+
+describe('report csv exports', () => {
+  it('escapes commas, quotes and newlines per RFC 4180', () => {
+    expect(csvEscape('plain')).toBe('plain');
+    expect(csvEscape('with,comma')).toBe('"with,comma"');
+    expect(csvEscape('with"quote')).toBe('"with""quote"');
+    expect(csvEscape('with\nnewline')).toBe('"with\nnewline"');
+    expect(csvEscape(42)).toBe('42');
+  });
+
+  it('serialises the trial balance with a header row', () => {
+    const data = createSeedWorkspace();
+    const csv = trialBalanceCsv(trialBalance(data));
+    const lines = csv.split('\n');
+    expect(lines[0]).toBe('Account,Name,Debit,Credit');
+    expect(lines.length).toBeGreaterThan(1);
+    const bank = lines.find((line) => line.startsWith('112,'));
+    expect(bank).toBeDefined();
+  });
+
+  it('serialises ledgers and settlement rows with due dates and overdue flags', () => {
+    const data = createSeedWorkspace();
+    const ledger = generalLedger(data, '112');
+    const csv = generalLedgerCsv(ledger);
+    expect(csv.split('\n')[0]).toBe(
+      'Date,Document,Description,Debit,Credit,Balance'
+    );
+
+    const rows = invoiceSettlementRows(data, new Date('2026-12-29T00:00:00Z'));
+    const settlementCsv = invoiceSettlementCsv(rows);
+    const receivable = settlementCsv
+      .split('\n')
+      .find((line) => line.startsWith('EINV-000881,'));
+    expect(receivable).toBeDefined();
+    expect(receivable).toContain('2026-12-08');
+    expect(receivable).toContain('yes');
   });
 });

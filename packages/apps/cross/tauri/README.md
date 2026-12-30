@@ -84,6 +84,10 @@ parties, items and warehouses, and JSON import/export.
 | ---------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------- |
 | ![Stock card](screenshots/desktop/34-stock-card.png) | ![Approvals](screenshots/desktop/10-approvals.png) | ![Purchasing](screenshots/desktop/04-purchasing.png) |
 
+| Printable voucher                              | Sales                                      |
+| ---------------------------------------------- | ------------------------------------------ |
+| ![Voucher](screenshots/desktop/35-voucher.png) | ![Sales](screenshots/desktop/05-sales.png) |
+
 | Loading skeleton                                                 | Error state                                            | Empty state                                            |
 | ---------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
 | ![Loading skeleton](screenshots/desktop/00-loading-skeleton.png) | ![Error state](screenshots/desktop/19-error-state.png) | ![Empty state](screenshots/desktop/20-empty-state.png) |

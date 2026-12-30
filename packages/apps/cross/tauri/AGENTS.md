@@ -54,6 +54,7 @@ Implemented first slice:
 - warehouse-level inventory valuation reconciled against the 156 ledger
 - per-item stock cards with retroactively derived opening quantities
 - document attachment metadata registry linked from document detail views
+- printable voucher previews with amount-in-words totals and print CSS
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

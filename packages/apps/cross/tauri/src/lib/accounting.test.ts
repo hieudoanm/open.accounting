@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   accumulatedDepreciation,
+  amountInWords,
   applyInventoryMovement,
   approvedDocuments,
   bankReconciliationSummary,
@@ -3164,5 +3165,25 @@ describe('workspace format', () => {
       };
       expect(validateCashLiquidity(data, document)).toEqual([]);
     });
+  });
+});
+
+describe('amountInWords', () => {
+  it('spells integer đồng amounts for vouchers', () => {
+    expect(amountInWords(0)).toBe('zero đồng');
+    expect(amountInWords(5)).toBe('five đồng');
+    expect(amountInWords(21)).toBe('twenty-one đồng');
+    expect(amountInWords(115)).toBe('one hundred fifteen đồng');
+    expect(amountInWords(25000)).toBe('twenty-five thousand đồng');
+    expect(amountInWords(880000000)).toBe('eight hundred eighty million đồng');
+    expect(amountInWords(1234567890)).toBe(
+      'one billion two hundred thirty-four million five hundred sixty-seven thousand eight hundred ninety đồng'
+    );
+    expect(amountInWords(1000001)).toBe('one million one đồng');
+  });
+
+  it('rejects non-integer and negative amounts', () => {
+    expect(amountInWords(-5)).toBe('');
+    expect(amountInWords(1.5)).toBe('');
   });
 });

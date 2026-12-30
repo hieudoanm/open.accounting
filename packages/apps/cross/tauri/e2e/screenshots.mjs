@@ -211,6 +211,13 @@ try {
   });
   await page.waitForTimeout(300);
   await save('14-document-detail.png');
+  await page.getByRole('button', { name: /Voucher/ }).click();
+  await page.waitForTimeout(300);
+  await save('35-voucher.png');
+  await page
+    .getByRole('button', { name: 'Close voucher', exact: true })
+    .click();
+  await page.waitForTimeout(200);
   await page.getByRole('button', { name: 'Close details' }).click();
 
   await page.getByRole('button', { name: 'New document' }).click();

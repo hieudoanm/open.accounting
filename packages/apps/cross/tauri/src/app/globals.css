@@ -111,3 +111,26 @@ main {
 .mockup-code .text-base-content\/50 {
   color: color-mix(in oklch, var(--color-neutral-content) 50%, transparent);
 }
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .voucher-print,
+  .voucher-print * {
+    visibility: visible;
+  }
+  .voucher-print {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    max-height: none;
+    overflow: visible;
+    background: white;
+    color: black;
+    box-shadow: none;
+  }
+  .no-print {
+    display: none !important;
+  }
+}

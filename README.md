@@ -147,6 +147,14 @@ The repository is a pnpm/Turborepo monorepo.
       <img src="packages/apps/cross/tauri/screenshots/desktop/04-purchasing.png" alt="Purchasing module with supplier invoices" />
     </td>
   </tr>
+  <tr>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/35-voucher.png" alt="Printable voucher preview with signature blocks" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/05-sales.png" alt="Sales module with receivables positions" />
+    </td>
+  </tr>
 </table>
 
 ### Landing site

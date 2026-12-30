@@ -2682,6 +2682,80 @@ export function documentNotes(
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
 }
 
+const WORDS_ONES = [
+  'zero',
+  'one',
+  'two',
+  'three',
+  'four',
+  'five',
+  'six',
+  'seven',
+  'eight',
+  'nine',
+  'ten',
+  'eleven',
+  'twelve',
+  'thirteen',
+  'fourteen',
+  'fifteen',
+  'sixteen',
+  'seventeen',
+  'eighteen',
+  'nineteen',
+];
+const WORDS_TENS = [
+  '',
+  '',
+  'twenty',
+  'thirty',
+  'forty',
+  'fifty',
+  'sixty',
+  'seventy',
+  'eighty',
+  'ninety',
+];
+const WORDS_SCALES = ['', 'thousand', 'million', 'billion', 'trillion'];
+
+function wordsBelowThousand(value: number): string {
+  const parts: string[] = [];
+  const hundreds = Math.floor(value / 100);
+  const remainder = value % 100;
+  if (hundreds > 0) parts.push(`${WORDS_ONES[hundreds]} hundred`);
+  if (remainder >= 20) {
+    const tens = Math.floor(remainder / 10);
+    const ones = remainder % 10;
+    parts.push(
+      ones > 0 ? `${WORDS_TENS[tens]}-${WORDS_ONES[ones]}` : WORDS_TENS[tens]
+    );
+  } else if (remainder > 0) {
+    parts.push(WORDS_ONES[remainder]);
+  }
+  return parts.join(' ');
+}
+
+/** English amount-in-words for integer đồng, as printed on vouchers. */
+export function amountInWords(amount: number): string {
+  if (!Number.isInteger(amount) || amount < 0) return '';
+  if (amount === 0) return 'zero đồng';
+  const groups: string[] = [];
+  let remaining = amount;
+  let scale = 0;
+  while (remaining > 0 && scale < WORDS_SCALES.length) {
+    const chunk = remaining % 1000;
+    if (chunk > 0) {
+      const words = wordsBelowThousand(chunk);
+      groups.unshift(
+        WORDS_SCALES[scale] ? `${words} ${WORDS_SCALES[scale]}` : words
+      );
+    }
+    remaining = Math.floor(remaining / 1000);
+    scale += 1;
+  }
+  return `${groups.join(' ')} đồng`;
+}
+
 export function documentAttachments(
   data: WorkspaceData,
   documentId: string

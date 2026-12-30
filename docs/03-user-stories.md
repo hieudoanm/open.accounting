@@ -76,6 +76,12 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant printing vouchers
+
+> As an accountant, I want a printable voucher for any document — company
+> header, entries, totals in figures and words, signature blocks — so the
+> paper archive required by auditors matches the ledger exactly.
+
 ## Accountant tracking supporting evidence
 
 > As an accountant, I want to register which files support each document —

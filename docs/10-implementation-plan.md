@@ -124,6 +124,9 @@
 - Document attachment metadata: file references registered against documents
   in any status, with removal support, while binary content stays in the
   user's own storage
+- Printable vouchers: paper-style voucher previews with company header,
+  bordered entry tables, amount-in-words totals, signature blocks and print
+  output
 
 ## Next
 

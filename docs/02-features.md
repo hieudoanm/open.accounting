@@ -72,6 +72,7 @@ Implemented local-first slices:
 - warehouse-level inventory valuation reconciled against the inventory ledger
 - per-item stock cards with movement history and derived opening quantities
 - document attachment metadata registry linked to documents in any status
+- printable vouchers with amount-in-words totals and signature blocks
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

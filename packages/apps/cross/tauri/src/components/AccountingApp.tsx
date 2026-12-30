@@ -26,6 +26,7 @@ import {
   PiVault,
   PiCopy,
   PiNotePencil,
+  PiPrinter,
   PiPaperclip,
   PiWarningCircle,
 } from 'react-icons/pi';
@@ -41,6 +42,7 @@ import {
   cashPosition,
   documentInvoiceAmounts,
   validateDocumentDuplication,
+  amountInWords,
   documentAttachments,
   documentNotes,
   effectiveInvoiceAmounts,
@@ -898,6 +900,142 @@ function BankReconciliationCard({
   );
 }
 
+const VOUCHER_TITLES: Partial<Record<DocumentType, string>> = {
+  receipt: 'Receipt voucher',
+  payment: 'Payment voucher',
+  purchaseInvoice: 'Purchase invoice voucher',
+  salesInvoice: 'Sales invoice voucher',
+  inventoryAdjustment: 'Inventory adjustment voucher',
+  inventoryTransfer: 'Inventory transfer voucher',
+  journal: 'Journal voucher',
+};
+
+function VoucherPreview({
+  data,
+  document,
+  onClose,
+}: {
+  data: WorkspaceData;
+  document: AccountingDocument;
+  onClose: () => void;
+}) {
+  const totals = sumEntries(document.entries);
+  const title =
+    VOUCHER_TITLES[document.type] ?? DOCUMENT_TYPE_LABELS[document.type];
+  return (
+    <div className="fixed inset-0 z-[60] overflow-y-auto bg-black/45 p-4 backdrop-blur-sm">
+      <button
+        type="button"
+        aria-label="Close voucher preview"
+        className="fixed inset-0 cursor-default"
+        onClick={onClose}
+      />
+      <div className="voucher-print relative mx-auto mt-6 max-w-3xl rounded-none bg-white p-10 font-serif text-black shadow-2xl">
+        <div className="no-print absolute top-4 right-4 flex gap-2 font-sans">
+          <button
+            type="button"
+            className="btn btn-neutral btn-sm"
+            onClick={() => window.print()}>
+            <PiPrinter /> Print
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm btn-circle btn-ghost"
+            aria-label="Close voucher"
+            onClick={onClose}>
+            ✕
+          </button>
+        </div>
+        <div className="text-center">
+          <p className="text-sm font-bold uppercase">{data.company.name}</p>
+          <p className="text-xs">
+            Tax code {data.company.taxCode} · {data.company.accountingStandard}
+          </p>
+          <h2 className="mt-6 text-xl font-black tracking-wide uppercase">
+            {title}
+          </h2>
+          <p className="mt-1 font-mono text-sm">
+            No. {document.number} · Date {document.date}
+          </p>
+        </div>
+        <dl className="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
+          <dt className="font-bold">Party</dt>
+          <dd>{partyName(data, document.partyId)}</dd>
+          <dt className="font-bold">Description</dt>
+          <dd>{document.description}</dd>
+          <dt className="font-bold">Status</dt>
+          <dd>
+            <span className="capitalize">{document.status}</span>
+            {document.approvedAt
+              ? ` on ${document.approvedAt.slice(0, 10)}`
+              : ''}
+          </dd>
+        </dl>
+        <table className="mt-6 w-full border-collapse text-sm">
+          <thead>
+            <tr>
+              <th className="border border-black px-2 py-1 text-left">
+                Account
+              </th>
+              <th className="border border-black px-2 py-1 text-left">Memo</th>
+              <th className="border border-black px-2 py-1 text-right">
+                Debit
+              </th>
+              <th className="border border-black px-2 py-1 text-right">
+                Credit
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {document.entries.map((entry) => (
+              <tr key={entry.id}>
+                <td className="border border-black px-2 py-1 font-mono">
+                  {entry.accountCode}
+                </td>
+                <td className="border border-black px-2 py-1">{entry.memo}</td>
+                <td className="border border-black px-2 py-1 text-right font-mono">
+                  {entry.debit ? formatVnd(entry.debit) : '—'}
+                </td>
+                <td className="border border-black px-2 py-1 text-right font-mono">
+                  {entry.credit ? formatVnd(entry.credit) : '—'}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr className="font-bold">
+              <td className="border border-black px-2 py-1" colSpan={2}>
+                Total
+              </td>
+              <td className="border border-black px-2 py-1 text-right font-mono">
+                {formatVnd(totals.debit)}
+              </td>
+              <td className="border border-black px-2 py-1 text-right font-mono">
+                {formatVnd(totals.credit)}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+        <p className="mt-3 text-sm">
+          <span className="font-bold">In words: </span>
+          <span className="capitalize italic">
+            {amountInWords(totals.debit)}.
+          </span>
+        </p>
+        <div className="mt-10 grid grid-cols-3 gap-6 text-center text-sm">
+          {['Prepared by', 'Chief accountant', 'Approved by'].map((role) => (
+            <div key={role}>
+              <p className="font-bold">{role}</p>
+              <p className="text-xs italic">(signature and full name)</p>
+              <div className="mt-16 border-b border-black" />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function formatFileSize(bytes: number): string {
   if (bytes >= 1024 * 1024) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -933,6 +1071,7 @@ function DocumentDetailModal({
   const [noteText, setNoteText] = useState('');
   const [noteError, setNoteError] = useState('');
   const [attachmentError, setAttachmentError] = useState('');
+  const [voucherOpen, setVoucherOpen] = useState(false);
   const [duplicateError, setDuplicateError] = useState('');
   const duplicable = validateDocumentDuplication(document).length === 0;
   const notes = documentNotes(data, document.id);
@@ -963,6 +1102,16 @@ function DocumentDetailModal({
   const transferWarehouse = data.warehouses.find(
     (candidate) => candidate.id === document.transferWarehouseId
   );
+  if (voucherOpen) {
+    return (
+      <VoucherPreview
+        data={data}
+        document={document}
+        onClose={() => setVoucherOpen(false)}
+      />
+    );
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 overflow-y-auto bg-black/45 p-4 backdrop-blur-sm"
@@ -1010,6 +1159,13 @@ function DocumentDetailModal({
                   <PiCopy /> Duplicate
                 </button>
               ) : null}
+              <button
+                type="button"
+                className="btn btn-outline btn-sm"
+                title="Printable voucher preview"
+                onClick={() => setVoucherOpen(true)}>
+                <PiPrinter /> Voucher
+              </button>
               <button
                 type="button"
                 className="btn btn-sm btn-circle btn-ghost"

@@ -55,8 +55,12 @@ Implemented local-first slices:
   per-workspace browser backups and automatic migration of the legacy
   single-file layout
 - workspace backup management in the desktop shell: on-demand snapshots of the
-  active workspace file, timestamped backup listings and confirmed restore
-  with write-protection recovery
+  active workspace file, timestamped backup listings and confirmed restore with
+  write-protection recovery
+- master-data management: editable company profile with 10/13-digit Vietnamese
+  tax-code validation, customer/supplier registers with tax-code uniqueness,
+  inventory items with immutable SKUs and valuation-preserving edits, and
+  warehouse registers whose entries flow straight into document forms
 - application-level loading skeletons, empty states and recoverable error
   banners/boundaries
 

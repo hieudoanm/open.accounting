@@ -66,6 +66,14 @@ The repository is a pnpm/Turborepo monorepo.
   </tr>
   <tr>
     <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/23-master-data.png" alt="Master data registers for parties, items and warehouses" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/24-master-data-item-form.png" alt="New inventory item master data form" />
+    </td>
+  </tr>
+  <tr>
+    <td>
       <img src="packages/apps/cross/tauri/screenshots/desktop/13-settings.png" alt="Settings showing native persistence backend state" />
     </td>
     <td>

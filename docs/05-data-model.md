@@ -92,5 +92,9 @@ key is versioned for future migrations.
 - Backups are immutable copies of a workspace file; restore replaces the active
   workspace file atomically and never mutates other workspaces or the backup
   itself
+- Master-data identifiers are stable foreign keys: item SKUs never change after
+  creation, item valuation (on-hand, unit cost) only changes through approved
+  inventory movements, and party/warehouse tax codes and codes must stay unique
+  within a workspace
 - Offline review findings are derived, never persisted or posted: they must link
   to source entities where possible and be reproducible from workspace data

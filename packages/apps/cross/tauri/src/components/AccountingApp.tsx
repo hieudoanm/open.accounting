@@ -11,6 +11,7 @@ import {
   PiChartLineUp,
   PiCheckCircle,
   PiClipboardText,
+  PiDatabase,
   PiDownloadSimple,
   PiEye,
   PiFilePlus,
@@ -58,6 +59,8 @@ import {
   type ReviewCategory,
 } from '@/lib/accounting';
 import LoadingSkeleton from '@/components/LoadingSkeleton';
+import CompanyProfileCard from '@/components/CompanyProfileCard';
+import MasterDataModule from '@/components/MasterDataModule';
 import WorkspaceManagerCard from '@/components/WorkspaceManagerCard';
 import { useAccounting } from '@/lib/useAccounting';
 import type {
@@ -83,6 +86,7 @@ type ModuleId =
   | 'approvals'
   | 'reports'
   | 'assistant'
+  | 'masterData'
   | 'settings';
 
 const MODULES: Array<{ id: ModuleId; label: string; icon: typeof PiGauge }> = [
@@ -97,6 +101,7 @@ const MODULES: Array<{ id: ModuleId; label: string; icon: typeof PiGauge }> = [
   { id: 'approvals', label: 'Approvals', icon: PiCheckCircle },
   { id: 'reports', label: 'Reports', icon: PiFiles },
   { id: 'assistant', label: 'AI review', icon: PiRobot },
+  { id: 'masterData', label: 'Master data', icon: PiDatabase },
   { id: 'settings', label: 'Settings', icon: PiArrowCounterClockwise },
 ];
 
@@ -3149,30 +3154,12 @@ export default function AccountingApp() {
     content = (
       <ReviewWorkspaceCard data={data} onViewDocument={setSelectedDocumentId} />
     );
+  } else if (activeModule === 'masterData') {
+    content = <MasterDataModule data={data} accounting={accounting} />;
   } else {
     content = (
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card>
-          <h2 className="text-lg font-black">Company profile</h2>
-          <dl className="mt-4 space-y-3 text-sm">
-            <div className="flex justify-between">
-              <dt className="text-base-content/50">Name</dt>
-              <dd className="font-semibold">{data.company.name}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-base-content/50">Tax code</dt>
-              <dd className="font-mono">{data.company.taxCode}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-base-content/50">Currency</dt>
-              <dd className="font-mono">{data.company.currency}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt className="text-base-content/50">Standard</dt>
-              <dd>{data.company.accountingStandard}</dd>
-            </div>
-          </dl>
-        </Card>
+        <CompanyProfileCard accounting={accounting} />
         <Card>
           <h2 className="text-lg font-black">Workspace data</h2>
           <p className="text-base-content/55 mt-1 text-sm">

@@ -17,8 +17,19 @@ import {
   validateBankStatementLineBatch,
   validateBankStatementLineInput,
   validateBankStatementMatch,
+  normalizeSku,
+  normalizeTaxCode,
+  normalizeWarehouseCode,
+  validateCompanyProfileInput,
   validateDocument,
   validateDepreciationDocument,
+  validateItemInput,
+  validatePartyInput,
+  validateWarehouseInput,
+  type CompanyProfileInput,
+  type ItemInput,
+  type PartyInput,
+  type WarehouseInput,
   validateInventoryAdjustment,
   validateInventoryTransfer,
   validateInvoiceCorrection,
@@ -42,6 +53,7 @@ import type {
   DocumentInput,
   DocumentStatus,
   Invoice,
+  Item,
   WorkspaceData,
 } from './types';
 
@@ -95,6 +107,10 @@ export interface AccountingState {
   exportWorkspace: () => string;
   importWorkspace: (json: string) => void;
   resetWorkspace: () => void;
+  updateCompanyProfile: (input: CompanyProfileInput) => void;
+  saveParty: (input: PartyInput, partyId?: string) => string;
+  saveItem: (input: ItemInput, existingSku?: string) => string;
+  saveWarehouse: (input: WarehouseInput, warehouseId?: string) => string;
   createWorkspace: (name: string) => Promise<void>;
   switchWorkspace: (workspaceId: string) => Promise<void>;
   createBackup: () => Promise<void>;
@@ -733,6 +749,109 @@ export function useAccounting(): AccountingState {
     window.localStorage.removeItem(STORAGE_KEY);
   }, []);
 
+  const updateCompanyProfile = useCallback((input: CompanyProfileInput) => {
+    const errors = validateCompanyProfileInput(input);
+    if (errors.length > 0) throw new Error(errors.join(' '));
+    setData((current) => ({
+      ...current,
+      company: {
+        ...current.company,
+        name: input.name.trim(),
+        taxCode: normalizeTaxCode(input.taxCode),
+      },
+    }));
+  }, []);
+
+  const saveParty = useCallback(
+    (input: PartyInput, partyId?: string) => {
+      if (partyId && !data.parties.some((party) => party.id === partyId)) {
+        throw new Error('Party not found.');
+      }
+      const errors = validatePartyInput(data, input, partyId);
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      const id = partyId ?? makeId('party');
+      const record = {
+        id,
+        role: input.role,
+        name: input.name.trim(),
+        taxCode: normalizeTaxCode(input.taxCode),
+        riskLevel: input.riskLevel,
+      };
+      setData((current) => ({
+        ...current,
+        parties: partyId
+          ? current.parties.map((party) =>
+              party.id === partyId ? record : party
+            )
+          : [...current.parties, record],
+      }));
+      return id;
+    },
+    [data]
+  );
+
+  const saveItem = useCallback(
+    (input: ItemInput, existingSku?: string) => {
+      const sku = normalizeSku(input.sku);
+      const existing = existingSku
+        ? data.items.find((item) => item.sku === existingSku)
+        : undefined;
+      if (existingSku && !existing) throw new Error('Item not found.');
+      if (existingSku && existingSku !== sku) {
+        throw new Error('Item SKU cannot change after creation.');
+      }
+      const errors = validateItemInput(data, input, existingSku);
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      const record: Item = {
+        sku,
+        name: input.name.trim(),
+        unit: input.unit.trim(),
+        reorderPoint: input.reorderPoint,
+        onHand: existing?.onHand ?? 0,
+        unitCost: existing ? existing.unitCost : input.unitCost,
+      };
+      setData((current) => ({
+        ...current,
+        items: existing
+          ? current.items.map((item) =>
+              item.sku === existingSku ? record : item
+            )
+          : [...current.items, record],
+      }));
+      return sku;
+    },
+    [data]
+  );
+
+  const saveWarehouse = useCallback(
+    (input: WarehouseInput, warehouseId?: string) => {
+      if (
+        warehouseId &&
+        !data.warehouses.some((warehouse) => warehouse.id === warehouseId)
+      ) {
+        throw new Error('Warehouse not found.');
+      }
+      const errors = validateWarehouseInput(data, input, warehouseId);
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      const id = warehouseId ?? makeId('warehouse');
+      const record = {
+        id,
+        code: normalizeWarehouseCode(input.code),
+        name: input.name.trim(),
+      };
+      setData((current) => ({
+        ...current,
+        warehouses: warehouseId
+          ? current.warehouses.map((warehouse) =>
+              warehouse.id === warehouseId ? record : warehouse
+            )
+          : [...current.warehouses, record],
+      }));
+      return id;
+    },
+    [data]
+  );
+
   const requireNativeWorkspace = useCallback((): string => {
     if (persistence.backend !== 'native' || !persistence.workspaceId) {
       throw new Error(
@@ -834,6 +953,10 @@ export function useAccounting(): AccountingState {
     exportWorkspace,
     importWorkspace,
     resetWorkspace,
+    updateCompanyProfile,
+    saveParty,
+    saveItem,
+    saveWarehouse,
     createWorkspace,
     switchWorkspace,
     createBackup,

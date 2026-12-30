@@ -40,6 +40,10 @@ import {
   trialBalanceTotals,
   validateBankStatementLineBatch,
   validateBankStatementLineInput,
+  validateCompanyProfileInput,
+  validateItemInput,
+  validatePartyInput,
+  validateWarehouseInput,
   validateBankStatementMatch,
   validateDocument,
   validateDepreciationDocument,
@@ -1517,5 +1521,119 @@ describe('workspace format', () => {
         .reduce((total, stock) => total + stock.onHand, 0)
     ).toBe(820);
     expect(normalized.bankStatementLines).toEqual([]);
+  });
+  describe('master-data validation', () => {
+    it('validates company profile names and tax codes', () => {
+      expect(
+        validateCompanyProfileInput({ name: '  ', taxCode: '0101234567' })
+      ).toContain('Company name is required.');
+      expect(
+        validateCompanyProfileInput({ name: 'Valid Co.', taxCode: '123' })
+      ).toHaveLength(1);
+      expect(
+        validateCompanyProfileInput({
+          name: 'Valid Co.',
+          taxCode: '0101234567',
+        })
+      ).toEqual([]);
+      expect(
+        validateCompanyProfileInput({
+          name: 'Valid Co.',
+          taxCode: '0101234567-001',
+        })
+      ).toEqual([]);
+    });
+
+    it('validates party input and tax-code uniqueness', () => {
+      const data = createSeedWorkspace();
+      expect(
+        validatePartyInput(data, {
+          role: 'customer',
+          name: 'New Customer',
+          taxCode: '0301234567',
+          riskLevel: 'low',
+        })
+      ).toEqual([]);
+      const errors = validatePartyInput(data, {
+        role: 'customer',
+        name: '',
+        taxCode: '0304567890',
+        riskLevel: 'low',
+      });
+      expect(errors).toContain('Party name is required.');
+      expect(errors).toContain('Another party already uses this tax code.');
+      expect(
+        validatePartyInput(
+          data,
+          {
+            role: 'customer',
+            name: 'Renamed',
+            taxCode: data.parties[0].taxCode,
+            riskLevel: 'low',
+          },
+          data.parties[0].id
+        )
+      ).toEqual([]);
+    });
+
+    it('validates item input with sku format and uniqueness', () => {
+      const data = createSeedWorkspace();
+      expect(
+        validateItemInput(data, {
+          sku: 'sku-100',
+          name: 'New item',
+          unit: 'kg',
+          reorderPoint: 10,
+          unitCost: 5000,
+        })
+      ).toEqual([]);
+      const errors = validateItemInput(data, {
+        sku: 'SKU-001',
+        name: '',
+        unit: '',
+        reorderPoint: -1,
+        unitCost: 1.5,
+      });
+      expect(errors.some((error) => error.includes('already exists'))).toBe(
+        true
+      );
+      expect(errors).toContain('Item name is required.');
+      expect(errors).toContain('Item unit is required.');
+      expect(errors).toContain('Reorder point must be a non-negative integer.');
+      expect(errors).toContain(
+        'Unit cost must be a non-negative integer đồng amount.'
+      );
+      expect(
+        validateItemInput(data, {
+          sku: 'bad sku!',
+          name: 'Item',
+          unit: 'kg',
+          reorderPoint: 0,
+          unitCost: 0,
+        })[0]
+      ).toContain('SKU must start with a letter or digit');
+    });
+
+    it('validates warehouse code format and uniqueness', () => {
+      const data = createSeedWorkspace();
+      expect(
+        validateWarehouseInput(data, { code: 'south', name: 'South warehouse' })
+      ).toEqual([]);
+      const errors = validateWarehouseInput(data, {
+        code: data.warehouses[0].code,
+        name: '',
+      });
+      expect(errors.some((error) => error.includes('already in use'))).toBe(
+        true
+      );
+      expect(errors).toContain('Warehouse name is required.');
+      expect(
+        validateWarehouseInput(
+          data,
+          { code: data.warehouses[0].code, name: 'Renamed' },
+          data.warehouses[0].id
+        )
+      ).toEqual([]);
+    });
   });
 });

@@ -116,6 +116,17 @@ try {
     await save(file);
   }
 
+  await openModule('Master data');
+  await save('23-master-data.png');
+  await page.getByRole('button', { name: 'New item' }).click();
+  await page.getByRole('textbox', { name: 'SKU' }).fill('SKU-900');
+  await page
+    .getByRole('textbox', { name: 'Name', exact: true })
+    .fill('Premium coffee 1kg');
+  await page.getByRole('textbox', { name: 'Unit', exact: true }).fill('bag');
+  await save('24-master-data-item-form.png');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
   await openModule('Sales');
   await page.getByRole('button', { name: /View SI-0001/ }).click();
   await save('14-document-detail.png');

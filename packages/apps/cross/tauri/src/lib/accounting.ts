@@ -1,6 +1,8 @@
 import type {
   Account,
   AccountingDocument,
+  Party,
+  PartyRole,
   BankStatementLine,
   DocumentInput,
   DocumentStatus,
@@ -2385,4 +2387,142 @@ export function isWorkspaceData(value: unknown): value is WorkspaceData {
     (candidate.bankStatementLines === undefined ||
       Array.isArray(candidate.bankStatementLines))
   );
+}
+
+export interface PartyInput {
+  role: PartyRole;
+  name: string;
+  taxCode: string;
+  riskLevel: Party['riskLevel'];
+}
+
+export interface ItemInput {
+  sku: string;
+  name: string;
+  unit: string;
+  reorderPoint: number;
+  unitCost: number;
+}
+
+export interface WarehouseInput {
+  code: string;
+  name: string;
+}
+
+export interface CompanyProfileInput {
+  name: string;
+  taxCode: string;
+}
+
+export function normalizeTaxCode(taxCode: string): string {
+  return taxCode.replace(/[^0-9]/g, '');
+}
+
+export function validateTaxCode(taxCode: string): string | null {
+  const normalized = normalizeTaxCode(taxCode);
+  if (!/^\d{10}(\d{3})?$/.test(normalized)) {
+    return 'Tax code must be 10 digits, or 13 digits with a branch suffix.';
+  }
+  return null;
+}
+
+export function validateCompanyProfileInput(
+  input: CompanyProfileInput
+): string[] {
+  const errors: string[] = [];
+  if (!input.name.trim()) errors.push('Company name is required.');
+  if (input.name.trim().length > 200) {
+    errors.push('Company name must be at most 200 characters.');
+  }
+  const taxCodeError = validateTaxCode(input.taxCode);
+  if (taxCodeError) errors.push(taxCodeError);
+  return errors;
+}
+
+export function validatePartyInput(
+  data: WorkspaceData,
+  input: PartyInput,
+  existingPartyId?: string
+): string[] {
+  const errors: string[] = [];
+  if (!input.name.trim()) errors.push('Party name is required.');
+  if (input.name.trim().length > 200) {
+    errors.push('Party name must be at most 200 characters.');
+  }
+  const taxCodeError = validateTaxCode(input.taxCode);
+  if (taxCodeError) errors.push(taxCodeError);
+  const normalized = normalizeTaxCode(input.taxCode);
+  if (
+    normalized &&
+    data.parties.some(
+      (party) =>
+        party.id !== existingPartyId &&
+        normalizeTaxCode(party.taxCode) === normalized
+    )
+  ) {
+    errors.push('Another party already uses this tax code.');
+  }
+  return errors;
+}
+
+export function normalizeSku(sku: string): string {
+  return sku.trim().toUpperCase();
+}
+
+export function validateSkuFormat(sku: string): boolean {
+  return /^[A-Z0-9][A-Z0-9-]{0,31}$/.test(normalizeSku(sku));
+}
+
+export function validateItemInput(
+  data: WorkspaceData,
+  input: ItemInput,
+  existingSku?: string
+): string[] {
+  const errors: string[] = [];
+  const sku = normalizeSku(input.sku);
+  if (!validateSkuFormat(sku)) {
+    errors.push(
+      'SKU must start with a letter or digit and use only letters, digits and dashes (at most 32 characters).'
+    );
+  }
+  if (data.items.some((item) => item.sku === sku && item.sku !== existingSku)) {
+    errors.push(`Item ${sku} already exists.`);
+  }
+  if (!input.name.trim()) errors.push('Item name is required.');
+  if (!input.unit.trim()) errors.push('Item unit is required.');
+  if (!Number.isInteger(input.reorderPoint) || input.reorderPoint < 0) {
+    errors.push('Reorder point must be a non-negative integer.');
+  }
+  if (!Number.isInteger(input.unitCost) || input.unitCost < 0) {
+    errors.push('Unit cost must be a non-negative integer đồng amount.');
+  }
+  return errors;
+}
+
+export function normalizeWarehouseCode(code: string): string {
+  return code.trim().toUpperCase();
+}
+
+export function validateWarehouseInput(
+  data: WorkspaceData,
+  input: WarehouseInput,
+  existingWarehouseId?: string
+): string[] {
+  const errors: string[] = [];
+  const code = normalizeWarehouseCode(input.code);
+  if (!/^[A-Z0-9][A-Z0-9-]{0,15}$/.test(code)) {
+    errors.push(
+      'Warehouse code must start with a letter or digit and use only letters, digits and dashes (at most 16 characters).'
+    );
+  }
+  if (
+    data.warehouses.some(
+      (warehouse) =>
+        warehouse.code === code && warehouse.id !== existingWarehouseId
+    )
+  ) {
+    errors.push(`Warehouse code ${code} is already in use.`);
+  }
+  if (!input.name.trim()) errors.push('Warehouse name is required.');
+  return errors;
 }

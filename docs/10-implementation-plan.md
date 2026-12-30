@@ -44,14 +44,19 @@
   app-data file writes, browser-storage migration and fallback, write blocking
   for unreadable native data, settings visibility and hook/Rust coverage
 - Multi-workspace native operations: a registry of named workspaces with
-  explicit file locations, legacy single-file migration, workspace creation
-  and switching with per-workspace write routing, plus timestamped backup
-  snapshots, listings and confirmed restore in Settings
+  explicit file locations, legacy single-file migration, workspace creation and
+  switching with per-workspace write routing, plus timestamped backup snapshots,
+  listings and confirmed restore in Settings
+- Master-data management: company profile editing with Vietnamese tax-code
+  validation, customer/supplier creation and editing with tax-code uniqueness,
+  inventory item creation with SKU normalization and valuation-preserving
+  updates, warehouse creation and editing, and immediate availability of new
+  master data in document forms
 
 ## Next
 
-1. Master-data management for parties, inventory items, warehouses and company
-   profile so new workspaces can move beyond the seeded demo template
+1. Fixed-asset master-data creation and disposal workflows beyond the seeded
+   register
 2. Relational storage if the portable JSON model outgrows a single document
 
 ## Principles

@@ -27,7 +27,8 @@ trial balance, income statement, VAT summary, fixed-asset master data, document
 detail drill-down, structured severity/category-filtered offline review findings
 with document drill-down, loading/empty/error state handling, native desktop
 app-data persistence with browser migration/fallback, multi-workspace management
-with backup/restore snapshots, and JSON import/export.
+with backup/restore snapshots, master-data management for company profile,
+parties, items and warehouses, and JSON import/export.
 
 ## Screenshots
 
@@ -50,6 +51,10 @@ with backup/restore snapshots, and JSON import/export.
 | Stock-aware e-invoice adjustment form                                             | Correction document detail                                                           |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | ![E-invoice adjustment form](screenshots/desktop/21-einvoice-adjustment-form.png) | ![Correction document detail](screenshots/desktop/22-einvoice-adjustment-detail.png) |
+
+| Master data registers                                  | Master data item form                                                      |
+| ------------------------------------------------------ | -------------------------------------------------------------------------- |
+| ![Master data](screenshots/desktop/23-master-data.png) | ![Master data item form](screenshots/desktop/24-master-data-item-form.png) |
 
 | Inventory transfer form                                                  | Settings with persistence backend                |
 | ------------------------------------------------------------------------ | ------------------------------------------------ |

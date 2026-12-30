@@ -118,7 +118,7 @@ export default function WorkspaceManagerCard({
   };
 
   return (
-    <div className="card bg-base-100 border-base-300 border shadow-none">
+    <div className="card bg-base-100 border-base-300 border shadow-sm">
       <div className="card-body gap-4 p-5">
         <div>
           <h2 className="text-lg font-black">Workspaces &amp; backups</h2>

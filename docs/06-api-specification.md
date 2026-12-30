@@ -19,8 +19,8 @@ The Tauri shell exposes workspace persistence commands over IPC:
 
 - `workspace_load` — read the active workspace file (migrating the legacy
   single-file layout into the registry on first use)
-- `workspace_save(workspaceId, content)` — atomically write a specific
-  workspace file; rejects unknown ids, empty content and oversized payloads
+- `workspace_save(workspaceId, content)` — atomically write a specific workspace
+  file; rejects unknown ids, empty content and oversized payloads
 - `workspace_catalog` — list registered workspaces with ids, names, file
   locations, sizes and the active workspace
 - `workspace_create(name)` — register a new named workspace

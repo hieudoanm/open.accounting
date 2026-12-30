@@ -35,6 +35,9 @@ Implemented first slice:
   commands, with browser/webview `localStorage` backup and static fallback
 - native multi-workspace registry with per-workspace files/write routing and
   timestamped backup/restore management in Settings
+- master-data management for company profile, parties, inventory items and
+  warehouses with Vietnamese tax-code validation and valuation-preserving item
+  edits
 
 Later modules should follow `docs/10-implementation-plan.md` and remain vertical
 slices. Approved documents are immutable; corrections are new documents.

@@ -44,9 +44,9 @@
 
 ## Accountant managing several companies
 
-> As an accountant for several small companies, I want separate named
-> workspaces with visible file locations and quick switching, so that each
-> ledger stays isolated while remaining fully offline.
+> As an accountant for several small companies, I want separate named workspaces
+> with visible file locations and quick switching, so that each ledger stays
+> isolated while remaining fully offline.
 
 > As a cautious operator, I want timestamped backups of the active workspace
 > with a confirmed restore flow, so that I can snapshot the ledger before risky
@@ -57,6 +57,12 @@
 > As an operator, I want clear loading skeletons, helpful empty states and
 > recoverable error messages, so that I always know whether the workspace is
 > loading, genuinely empty or needs corrective action.
+
+## Accountant maintaining master data
+
+> As an accountant, I want to maintain customers, suppliers, inventory items,
+> warehouses and my company profile inside the app, so that new workspaces can
+> grow beyond the demo template without editing JSON exports by hand.
 
 ## Owner reviewing the business
 

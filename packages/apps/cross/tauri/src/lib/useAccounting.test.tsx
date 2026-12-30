@@ -1074,4 +1074,186 @@ describe('useAccounting workspace operations', () => {
       result.current.transitionInvoice(invoice!.id, 'adjusted')
     ).toThrow('Cannot move invoice');
   });
+  it('updates the company profile with validation', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    act(() => {
+      result.current.updateCompanyProfile({
+        name: '  Hanoi Trading Co.  ',
+        taxCode: '010-9998887',
+      });
+    });
+    expect(result.current.data.company.name).toBe('Hanoi Trading Co.');
+    expect(result.current.data.company.taxCode).toBe('0109998887');
+
+    expect(() =>
+      result.current.updateCompanyProfile({ name: '', taxCode: '0101234567' })
+    ).toThrow('Company name is required');
+    expect(() =>
+      result.current.updateCompanyProfile({ name: 'Valid', taxCode: '123' })
+    ).toThrow('Tax code');
+  });
+
+  it('creates and updates parties with validation', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const before = result.current.data.parties.length;
+
+    let partyId = '';
+    act(() => {
+      partyId = result.current.saveParty({
+        role: 'supplier',
+        name: 'Delta Materials',
+        taxCode: '0102223334',
+        riskLevel: 'medium',
+      });
+    });
+    expect(result.current.data.parties).toHaveLength(before + 1);
+    expect(
+      result.current.data.parties.find((party) => party.id === partyId)?.name
+    ).toBe('Delta Materials');
+
+    act(() => {
+      result.current.saveParty(
+        {
+          role: 'supplier',
+          name: 'Delta Materials JSC',
+          taxCode: '0102223334',
+          riskLevel: 'low',
+        },
+        partyId
+      );
+    });
+    const updated = result.current.data.parties.find(
+      (party) => party.id === partyId
+    );
+    expect(updated?.name).toBe('Delta Materials JSC');
+    expect(updated?.riskLevel).toBe('low');
+    expect(result.current.data.parties).toHaveLength(before + 1);
+
+    expect(() =>
+      result.current.saveParty({
+        role: 'customer',
+        name: 'Duplicate',
+        taxCode: '0102223334',
+        riskLevel: 'low',
+      })
+    ).toThrow('already uses this tax code');
+    expect(() =>
+      result.current.saveParty(
+        {
+          role: 'customer',
+          name: 'Ghost',
+          taxCode: '0100000000',
+          riskLevel: 'low',
+        },
+        'missing-party'
+      )
+    ).toThrow('Party not found');
+  });
+
+  it('creates items with initial cost and preserves valuation on update', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    act(() => {
+      result.current.saveItem({
+        sku: 'sku-900',
+        name: 'Premium coffee 1kg',
+        unit: 'bag',
+        reorderPoint: 20,
+        unitCost: 125000,
+      });
+    });
+    const created = result.current.data.items.find(
+      (item) => item.sku === 'SKU-900'
+    );
+    expect(created).toMatchObject({
+      name: 'Premium coffee 1kg',
+      onHand: 0,
+      unitCost: 125000,
+      reorderPoint: 20,
+    });
+
+    act(() => {
+      result.current.saveItem(
+        {
+          sku: 'SKU-900',
+          name: 'Premium coffee 1kg (new crop)',
+          unit: 'bag',
+          reorderPoint: 30,
+          unitCost: 1,
+        },
+        'SKU-900'
+      );
+    });
+    const updatedItem = result.current.data.items.find(
+      (item) => item.sku === 'SKU-900'
+    );
+    expect(updatedItem?.name).toBe('Premium coffee 1kg (new crop)');
+    expect(updatedItem?.reorderPoint).toBe(30);
+    expect(updatedItem?.unitCost).toBe(125000);
+
+    const existing = result.current.data.items[0];
+    expect(() =>
+      result.current.saveItem(
+        {
+          sku: 'renamed-sku',
+          name: 'Rename attempt',
+          unit: 'kg',
+          reorderPoint: 0,
+          unitCost: 0,
+        },
+        existing.sku
+      )
+    ).toThrow('SKU cannot change');
+    expect(() =>
+      result.current.saveItem({
+        sku: existing.sku,
+        name: 'Duplicate',
+        unit: 'kg',
+        reorderPoint: 0,
+        unitCost: 0,
+      })
+    ).toThrow('already exists');
+  });
+
+  it('creates and updates warehouses with validation', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const before = result.current.data.warehouses.length;
+
+    let warehouseId = '';
+    act(() => {
+      warehouseId = result.current.saveWarehouse({
+        code: 'south',
+        name: 'South warehouse',
+      });
+    });
+    expect(result.current.data.warehouses).toHaveLength(before + 1);
+    const created = result.current.data.warehouses.find(
+      (warehouse) => warehouse.id === warehouseId
+    );
+    expect(created).toMatchObject({ code: 'SOUTH', name: 'South warehouse' });
+
+    act(() => {
+      result.current.saveWarehouse(
+        { code: 'SOUTH', name: 'South distribution hub' },
+        warehouseId
+      );
+    });
+    expect(
+      result.current.data.warehouses.find(
+        (warehouse) => warehouse.id === warehouseId
+      )?.name
+    ).toBe('South distribution hub');
+
+    expect(() =>
+      result.current.saveWarehouse({ code: 'south', name: 'Duplicate' })
+    ).toThrow('already in use');
+    expect(() =>
+      result.current.saveWarehouse({ code: 'ok', name: 'Ghost' }, 'missing')
+    ).toThrow('Warehouse not found');
+  });
 });

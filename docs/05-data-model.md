@@ -101,6 +101,9 @@ key is versioned for future migrations.
 - Recurring templates are configuration records, not ledger data; generated
   documents are ordinary drafts validated like any manual document, and
   template dates advance month-by-month clamped to month end
+- Stock cards derive opening quantities retroactively (current register
+  minus net approved movements), exact because movements only apply at
+  approval; transfers net to zero in aggregate but move warehouse scopes
 - Duplication is limited to operational document types; clones never copy
   settlement allocations and generated documents (depreciation, settlements,
   closings, openings, disposals, corrections) cannot be duplicated

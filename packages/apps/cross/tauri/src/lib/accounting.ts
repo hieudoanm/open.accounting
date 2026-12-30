@@ -561,6 +561,130 @@ export function inventoryValuationReport(
   };
 }
 
+export interface StockCardRow {
+  documentId: string;
+  documentNumber: string;
+  documentType: DocumentType;
+  date: string;
+  description: string;
+  quantityIn: number;
+  quantityOut: number;
+  balance: number;
+}
+
+export interface StockCard {
+  item: Item;
+  warehouseId?: string;
+  openingQuantity: number;
+  rows: StockCardRow[];
+  closingQuantity: number;
+}
+
+function documentStockEffect(
+  document: AccountingDocument,
+  warehouseId?: string
+): { quantityIn: number; quantityOut: number } | null {
+  const quantity = document.quantity ?? 0;
+  if (quantity <= 0) return null;
+  const isSourceWarehouse =
+    !warehouseId ||
+    document.warehouseId === warehouseId ||
+    (!document.warehouseId && warehouseId === undefined);
+  const isTargetWarehouse =
+    warehouseId !== undefined && document.transferWarehouseId === warehouseId;
+  switch (document.type) {
+    case 'purchaseInvoice':
+      return isSourceWarehouse
+        ? { quantityIn: quantity, quantityOut: 0 }
+        : null;
+    case 'salesInvoice':
+      return isSourceWarehouse
+        ? { quantityIn: 0, quantityOut: quantity }
+        : null;
+    case 'inventoryAdjustment':
+      if (!isSourceWarehouse) return null;
+      return document.adjustmentDirection === 'increase'
+        ? { quantityIn: quantity, quantityOut: 0 }
+        : { quantityIn: 0, quantityOut: quantity };
+    case 'inventoryTransfer': {
+      const quantityOut = isSourceWarehouse ? quantity : 0;
+      const quantityIn = isTargetWarehouse ? quantity : 0;
+      if (!warehouseId) {
+        return { quantityIn: 0, quantityOut: 0 };
+      }
+      if (quantityIn === 0 && quantityOut === 0) return null;
+      return { quantityIn, quantityOut };
+    }
+    default:
+      return null;
+  }
+}
+
+/**
+ * Chronological stock card (the kho) for one item. Opening quantity is
+ * derived retroactively as the current register quantity minus net approved
+ * movements, which is exact because movements only apply at approval.
+ */
+export function itemStockCard(
+  data: WorkspaceData,
+  itemSku: string,
+  warehouseId?: string
+): StockCard | null {
+  const item = data.items.find((candidate) => candidate.sku === itemSku);
+  if (!item) return null;
+  const scoped = approvedDocuments(data)
+    .filter((document) => document.itemSku === itemSku)
+    .sort((left, right) => {
+      const byDate = left.date.localeCompare(right.date);
+      if (byDate !== 0) return byDate;
+      return left.createdAt.localeCompare(right.createdAt);
+    });
+  const effects = scoped
+    .map((document) => ({
+      document,
+      effect: documentStockEffect(document, warehouseId),
+    }))
+    .filter(
+      (
+        entry
+      ): entry is {
+        document: AccountingDocument;
+        effect: { quantityIn: number; quantityOut: number };
+      } => entry.effect !== null
+    );
+  const netMovement = effects.reduce(
+    (total, entry) =>
+      total + entry.effect.quantityIn - entry.effect.quantityOut,
+    0
+  );
+  const closingQuantity = warehouseId
+    ? warehouseStockQuantity(data, itemSku, warehouseId)
+    : item.onHand;
+  const openingQuantity = closingQuantity - netMovement;
+  const rows: StockCardRow[] = [];
+  let balance = openingQuantity;
+  for (const { document, effect } of effects) {
+    balance += effect.quantityIn - effect.quantityOut;
+    rows.push({
+      documentId: document.id,
+      documentNumber: document.number,
+      documentType: document.type,
+      date: document.date,
+      description: document.description,
+      quantityIn: effect.quantityIn,
+      quantityOut: effect.quantityOut,
+      balance,
+    });
+  }
+  return {
+    item,
+    warehouseId,
+    openingQuantity: openingQuantity + 0,
+    rows,
+    closingQuantity: closingQuantity + 0,
+  };
+}
+
 export function warehouseStockQuantity(
   data: WorkspaceData,
   itemSku: string,

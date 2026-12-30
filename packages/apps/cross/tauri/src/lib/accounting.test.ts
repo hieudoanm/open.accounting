@@ -23,6 +23,7 @@ import {
   inventoryValue,
   invoiceAgingBucket,
   invoiceCorrectionGrossAmount,
+  itemStockCard,
   inventoryValuationReport,
   cashFlowForecast,
   monthlyIncomeTrend,
@@ -847,6 +848,96 @@ describe('inventory valuation report', () => {
     const report = inventoryValuationReport(data);
     const ledger = accountLedgerPosition(data, '156');
     expect(report.totalValue).toBe(ledger.balance);
+  });
+});
+
+describe('item stock card', () => {
+  it('derives opening quantities retroactively and runs balances forward', () => {
+    const seed = createSeedWorkspace();
+    const data = {
+      ...seed,
+      documents: seed.documents.map((document) =>
+        document.itemSku
+          ? {
+              ...document,
+              status: 'approved' as const,
+              approvedAt: `${document.date}T09:00:00.000Z`,
+            }
+          : document
+      ),
+    };
+    const card = itemStockCard(data, 'SKU-002');
+    expect(card).not.toBeNull();
+    expect(card!.rows.length).toBeGreaterThan(0);
+
+    const net = card!.rows.reduce(
+      (total, row) => total + row.quantityIn - row.quantityOut,
+      0
+    );
+    expect(card!.openingQuantity + net).toBe(card!.closingQuantity);
+    expect(card!.closingQuantity).toBe(
+      data.items.find((item) => item.sku === 'SKU-002')!.onHand
+    );
+
+    let balance = card!.openingQuantity;
+    for (const row of card!.rows) {
+      balance += row.quantityIn - row.quantityOut;
+      expect(row.balance).toBe(balance);
+    }
+    // chronological ordering
+    for (let index = 1; index < card!.rows.length; index += 1) {
+      expect(
+        card!.rows[index].date.localeCompare(card!.rows[index - 1].date)
+      ).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('scopes movements per warehouse including transfers', () => {
+    const data = createSeedWorkspace();
+    const aggregate = itemStockCard(data, 'SKU-001');
+    const main = itemStockCard(data, 'SKU-001', 'warehouse-main');
+    const north = itemStockCard(data, 'SKU-001', 'warehouse-north');
+    expect(main!.closingQuantity).toBe(
+      warehouseStockQuantity(data, 'SKU-001', 'warehouse-main')
+    );
+    expect(north!.closingQuantity).toBe(
+      warehouseStockQuantity(data, 'SKU-001', 'warehouse-north')
+    );
+    // transfers net to zero in aggregate but move warehouse scopes
+    const transfer = data.documents.find(
+      (document) =>
+        document.type === 'inventoryTransfer' &&
+        document.itemSku === 'SKU-001' &&
+        document.status === 'approved'
+    );
+    if (transfer) {
+      const aggregateRow = aggregate!.rows.find(
+        (row) => row.documentId === transfer.id
+      );
+      expect(
+        !aggregateRow ||
+          (aggregateRow.quantityIn === 0 && aggregateRow.quantityOut === 0)
+      ).toBe(true);
+      const scopedRow = [...main!.rows, ...north!.rows].find(
+        (row) => row.documentId === transfer.id
+      );
+      expect(scopedRow).toBeDefined();
+    }
+  });
+
+  it('excludes pending documents and unknown items', () => {
+    const data = createSeedWorkspace();
+    const allPending = {
+      ...data,
+      documents: data.documents.map((document) => ({
+        ...document,
+        status: 'pendingApproval' as const,
+      })),
+    };
+    const card = itemStockCard(allPending, 'SKU-001');
+    expect(card!.rows).toEqual([]);
+    expect(card!.openingQuantity).toBe(card!.closingQuantity);
+    expect(itemStockCard(data, 'missing-sku')).toBeNull();
   });
 });
 

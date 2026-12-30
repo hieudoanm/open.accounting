@@ -323,6 +323,32 @@ try {
   await openModule('Inventory');
   await save('20-empty-state.png');
 
+  const stockContext = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    deviceScaleFactor: 1,
+  });
+  const stockPage = await stockContext.newPage();
+  await stockPage.goto(base, { waitUntil: 'networkidle' });
+  await stockPage.getByRole('button', { name: 'New document' }).waitFor();
+  await stockPage.locator('aside button', { hasText: 'Approvals' }).click();
+  await stockPage.waitForTimeout(400);
+  for (const number of ['IA-0001', 'IT-0001']) {
+    const row = stockPage.getByRole('row', { name: new RegExp(number) });
+    await row.getByRole('button', { name: /^Approve/ }).click();
+    await stockPage.waitForTimeout(300);
+  }
+  await stockPage.locator('aside button', { hasText: 'Inventory' }).click();
+  await stockPage.waitForTimeout(300);
+  await stockPage
+    .getByRole('button', { name: /Stock card for SKU-002/ })
+    .click();
+  await stockPage.waitForTimeout(300);
+  await stockPage.screenshot({
+    path: join(SHOTS_DIR, '34-stock-card.png'),
+  });
+  console.log('saved screenshots/desktop/34-stock-card.png');
+  await stockContext.close();
+
   await browser.close();
 } finally {
   server.close();

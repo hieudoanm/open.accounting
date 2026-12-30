@@ -49,6 +49,7 @@ import {
   monthlyIncomeTrend,
   incomeClosingAmounts,
   incomeStatement,
+  itemStockCard,
   inventoryValuationReport,
   inventoryValue,
   invoiceSettlementRows,
@@ -2287,6 +2288,120 @@ function InvoiceAdjustmentModal({
   );
 }
 
+function ItemStockCardPanel({
+  data,
+  itemSku,
+  onClose,
+  onViewDocument,
+}: {
+  data: WorkspaceData;
+  itemSku: string;
+  onClose: () => void;
+  onViewDocument?: (documentId: string) => void;
+}) {
+  const [warehouseId, setWarehouseId] = useState('');
+  const card = itemStockCard(data, itemSku, warehouseId || undefined);
+  if (!card) return null;
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-black">
+            <PiPackage /> {card.item.sku} — stock card
+          </h2>
+          <p className="text-base-content/50 mt-1 text-sm">
+            Chronological approved movements for {card.item.name}; opening
+            quantity derived retroactively from the register.
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <select
+            className="select select-sm select-bordered"
+            value={warehouseId}
+            onChange={(event) => setWarehouseId(event.target.value)}
+            aria-label="Stock card warehouse">
+            <option value="">All warehouses</option>
+            {data.warehouses.map((warehouse) => (
+              <option key={warehouse.id} value={warehouse.id}>
+                {warehouse.code} · {warehouse.name}
+              </option>
+            ))}
+          </select>
+          <span className="badge badge-outline font-mono">
+            closing {card.closingQuantity} {card.item.unit}
+          </span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+      {card.rows.length === 0 && card.openingQuantity === 0 ? (
+        <div className="border-base-300 text-base-content/55 rounded-xl border border-dashed px-4 py-6 text-center text-sm">
+          No approved movements for this item yet.
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="table-sm table whitespace-nowrap">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Document</th>
+                <th>Description</th>
+                <th className="text-right">In</th>
+                <th className="text-right">Out</th>
+                <th className="text-right">Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="text-base-content/60">
+                <td colSpan={3} className="font-semibold">
+                  Opening quantity
+                </td>
+                <td className="text-right font-mono">—</td>
+                <td className="text-right font-mono">—</td>
+                <td className="text-right font-mono font-bold">
+                  {card.openingQuantity}
+                </td>
+              </tr>
+              {card.rows.map((row) => (
+                <tr
+                  key={row.documentId}
+                  className={
+                    onViewDocument ? 'hover cursor-pointer' : undefined
+                  }
+                  onClick={() => onViewDocument?.(row.documentId)}>
+                  <td className="font-mono">{row.date}</td>
+                  <td>
+                    <span className="font-mono font-bold">
+                      {row.documentNumber}
+                    </span>{' '}
+                    <span className="badge badge-ghost badge-xs">
+                      {DOCUMENT_TYPE_LABELS[row.documentType]}
+                    </span>
+                  </td>
+                  <td className="max-w-md truncate">{row.description}</td>
+                  <td className="text-success text-right font-mono">
+                    {row.quantityIn > 0 ? `+${row.quantityIn}` : '—'}
+                  </td>
+                  <td className="text-error text-right font-mono">
+                    {row.quantityOut > 0 ? `−${row.quantityOut}` : '—'}
+                  </td>
+                  <td className="text-right font-mono font-bold">
+                    {row.balance}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function InventoryValuationCard({ data }: { data: WorkspaceData }) {
   const report = inventoryValuationReport(data);
   const ledgerPosition = accountLedgerPosition(data, '156');
@@ -3528,6 +3643,7 @@ export default function AccountingApp() {
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(
     null
   );
+  const [stockCardItemSku, setStockCardItemSku] = useState<string | null>(null);
   const [adjustmentInvoiceId, setAdjustmentInvoiceId] = useState<string | null>(
     null
   );
@@ -4031,6 +4147,7 @@ export default function AccountingApp() {
                     <th className="text-right">Reorder point</th>
                     <th className="text-right">Unit cost</th>
                     <th className="text-right">Value</th>
+                    <th />
                   </tr>
                 </thead>
                 <tbody>
@@ -4066,6 +4183,19 @@ export default function AccountingApp() {
                       <td className="text-right font-mono font-bold">
                         {formatVnd(item.onHand * item.unitCost)}
                       </td>
+                      <td className="text-right">
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs"
+                          aria-label={`Stock card for ${item.sku}`}
+                          onClick={() =>
+                            setStockCardItemSku((current) =>
+                              current === item.sku ? null : item.sku
+                            )
+                          }>
+                          Card
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -4073,6 +4203,16 @@ export default function AccountingApp() {
             </div>
           )}
         </Card>
+        {stockCardItemSku ? (
+          <div className="mt-4">
+            <ItemStockCardPanel
+              data={data}
+              itemSku={stockCardItemSku}
+              onClose={() => setStockCardItemSku(null)}
+              onViewDocument={setSelectedDocumentId}
+            />
+          </div>
+        ) : null}
         <div className="mt-4">
           <ReorderSuggestionsCard data={data} />
         </div>

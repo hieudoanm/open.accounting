@@ -80,6 +80,10 @@ parties, items and warehouses, and JSON import/export.
 | ------------------------------------------------------------------------ | ------------------------------------------------ | ---------------------------------------------------------------------- |
 | ![Inventory transfer](screenshots/desktop/18-new-inventory-transfer.png) | ![Settings](screenshots/desktop/13-settings.png) | ![Recurring documents](screenshots/desktop/32-recurring-documents.png) |
 
+| Stock card                                           | Approvals                                          | Purchasing                                           |
+| ---------------------------------------------------- | -------------------------------------------------- | ---------------------------------------------------- |
+| ![Stock card](screenshots/desktop/34-stock-card.png) | ![Approvals](screenshots/desktop/10-approvals.png) | ![Purchasing](screenshots/desktop/04-purchasing.png) |
+
 | Loading skeleton                                                 | Error state                                            | Empty state                                            |
 | ---------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
 | ![Loading skeleton](screenshots/desktop/00-loading-skeleton.png) | ![Error state](screenshots/desktop/19-error-state.png) | ![Empty state](screenshots/desktop/20-empty-state.png) |

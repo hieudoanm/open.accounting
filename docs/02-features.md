@@ -70,6 +70,7 @@ Implemented local-first slices:
 - document duplication cloning operational records into fresh drafts
 - heuristic cash-flow forecasting from open invoices and recurring templates
 - warehouse-level inventory valuation reconciled against the inventory ledger
+- per-item stock cards with movement history and derived opening quantities
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

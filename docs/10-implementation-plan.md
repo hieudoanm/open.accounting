@@ -118,6 +118,9 @@
 - Inventory valuation reporting: item-by-warehouse matrices valued at
   weighted-average cost with warehouse totals, reconciled against the 156
   inventory ledger account
+- Per-item stock cards (the kho): chronological movement history with
+  retroactively derived opening quantities, warehouse scoping and document
+  drill-down
 
 ## Next
 

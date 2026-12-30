@@ -25,7 +25,8 @@ Desktop-first workspace layout inside the Tauri shell.
   profit badges; document detail views offer duplication for operational
   document types; the cash module carries a forward cash-flow forecast with
   stated heuristic assumptions and shortfall warnings; the inventory module
-  carries a warehouse valuation matrix with ledger reconciliation
+  carries a warehouse valuation matrix with ledger reconciliation, and item
+  rows drill into per-item stock cards with warehouse scoping
 - Reports expose trial-balance rows as drill-down targets opening a per-account
   general ledger with running balances; ledger rows open the source document
   detail

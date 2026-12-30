@@ -52,6 +52,7 @@ Implemented first slice:
 - document duplication cloning operational documents into fresh drafts
 - heuristic cash-flow forecasting in the cash module
 - warehouse-level inventory valuation reconciled against the 156 ledger
+- per-item stock cards with retroactively derived opening quantities
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

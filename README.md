@@ -139,6 +139,14 @@ The repository is a pnpm/Turborepo monorepo.
       <img src="packages/apps/cross/tauri/screenshots/desktop/17-new-inventory-adjustment.png" alt="Inventory adjustment document form" />
     </td>
   </tr>
+  <tr>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/34-stock-card.png" alt="Per-item stock card with movement history" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/04-purchasing.png" alt="Purchasing module with supplier invoices" />
+    </td>
+  </tr>
 </table>
 
 ### Landing site

@@ -76,6 +76,13 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Warehouse keeper tracing movements
+
+> As a warehouse keeper, I want a chronological stock card per item — every
+> receipt, issue, adjustment and transfer with running balances, scoped per
+> warehouse — so any quantity discrepancy can be traced back to the exact
+> document that caused it.
+
 ## Accountant valuing inventory
 
 > As an accountant, I want inventory valued per warehouse at weighted-average

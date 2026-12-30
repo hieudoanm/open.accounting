@@ -43,6 +43,11 @@ Implemented local-first slices:
   against output VAT through the approval workflow
 - general-ledger drill-down from the trial balance with chronological postings,
   running balances in account-normal direction and document-detail navigation
+- monthly income-closing documents that transfer revenue and expense balances
+  into retained earnings through the approval workflow, with income statements
+  that keep measuring operational activity after closing
+- a self-balancing balance sheet that presents unclosed current earnings inside
+  equity until closing moves them into retained earnings
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

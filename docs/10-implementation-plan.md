@@ -65,6 +65,12 @@
   per-account general ledgers with chronological postings, running balances
   and document-detail navigation
 
+- Income closing and financial statements: monthly income-closing documents
+  that transfer revenue and expense balances into retained earnings (421) with
+  duplicate-period and staleness protection, operational income statements that
+  stay meaningful after closing, and a self-balancing balance sheet with
+  unclosed current earnings presented inside equity
+
 ## Next
 
 1. Relational storage if the portable JSON model outgrows a single document

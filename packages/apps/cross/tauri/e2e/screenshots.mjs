@@ -123,6 +123,10 @@ try {
     .click();
   await save('26-general-ledger.png');
   await page.getByRole('button', { name: 'Close ledger' }).click();
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.waitForTimeout(200);
+  await save('27-balance-sheet.png');
+  await page.evaluate(() => window.scrollTo(0, 0));
 
   await openModule('Fixed assets');
   await page.getByRole('button', { name: 'New asset' }).click();

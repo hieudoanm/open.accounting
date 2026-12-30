@@ -37,8 +37,10 @@ import {
   documentInvoiceAmounts,
   effectiveInvoiceAmounts,
   effectiveInvoiceGross,
+  balanceSheet,
   formatVnd,
   generalLedger,
+  incomeClosingAmounts,
   incomeStatement,
   inventoryValue,
   invoiceSettlementRows,
@@ -122,6 +124,7 @@ const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   invoiceCancellation: 'E-invoice cancellation',
   assetDisposal: 'Asset disposal',
   vatSettlement: 'VAT settlement',
+  incomeClosing: 'Income closing',
   journal: 'Manual journal',
 };
 
@@ -1164,6 +1167,7 @@ function NewDocumentModal({
     invoiceCancellation: ['642', '331'],
     assetDisposal: ['214', '211'],
     vatSettlement: ['3331', '33311'],
+    incomeClosing: ['511', '421'],
     journal: ['642', '112'],
   };
   const [debitAccount, setDebitAccount] = useState(defaults.receipt[0]);
@@ -2252,6 +2256,151 @@ function CashFlowReportCard({ data }: { data: WorkspaceData }) {
   );
 }
 
+function BalanceSheetCard({ data }: { data: WorkspaceData }) {
+  const sheet = balanceSheet(data);
+  const renderRows = (rows: { code: string; name: string; amount: number }[]) =>
+    rows.map((row) => (
+      <div
+        key={row.code}
+        className="border-base-200 flex items-center justify-between border-b py-1.5 last:border-0">
+        <span className="text-sm">
+          <span className="font-mono font-bold">{row.code}</span> {row.name}
+        </span>
+        <span className="font-mono text-sm">{formatVnd(row.amount)}</span>
+      </div>
+    ));
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-black">Balance sheet</h2>
+        <span
+          className={cx(
+            'badge',
+            sheet.balanced ? 'badge-success' : 'badge-error'
+          )}>
+          {sheet.balanced ? 'balanced' : 'out of balance'}
+        </span>
+      </div>
+      <div className="mt-3 grid gap-4 sm:grid-cols-2">
+        <div>
+          <h3 className="text-base-content/55 text-xs font-black tracking-wide uppercase">
+            Assets
+          </h3>
+          <div className="mt-1">{renderRows(sheet.assets)}</div>
+          <div className="mt-2 flex items-center justify-between font-bold">
+            <span className="text-sm">Total assets</span>
+            <span className="font-mono text-sm">
+              {formatVnd(sheet.totalAssets)}
+            </span>
+          </div>
+        </div>
+        <div>
+          <h3 className="text-base-content/55 text-xs font-black tracking-wide uppercase">
+            Liabilities &amp; equity
+          </h3>
+          <div className="mt-1">
+            {renderRows(sheet.liabilities)}
+            {renderRows(sheet.equity)}
+            {sheet.currentEarnings !== 0 ? (
+              <div className="border-base-200 flex items-center justify-between border-b py-1.5">
+                <span className="text-sm">
+                  <span className="font-mono font-bold">421x</span> Unclosed
+                  current earnings
+                </span>
+                <span className="font-mono text-sm">
+                  {formatVnd(sheet.currentEarnings)}
+                </span>
+              </div>
+            ) : null}
+          </div>
+          <div className="mt-2 flex items-center justify-between font-bold">
+            <span className="text-sm">Total liabilities &amp; equity</span>
+            <span className="font-mono text-sm">
+              {formatVnd(sheet.totalLiabilitiesAndEquity)}
+            </span>
+          </div>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function IncomeClosingCard({
+  data,
+  onQueue,
+}: {
+  data: WorkspaceData;
+  onQueue: () => void;
+}) {
+  const amounts = incomeClosingAmounts(data);
+  const currentPeriod = new Date().toISOString().slice(0, 7);
+  const periodDocument = data.documents.find(
+    (document) =>
+      document.type === 'incomeClosing' &&
+      document.status !== 'cancelled' &&
+      document.date.slice(0, 7) === currentPeriod
+  );
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black">Period-end income closing</h2>
+          <p className="text-base-content/50 mt-1 text-sm">
+            Close revenue and expense balances into retained earnings (421) once
+            per month. Approval posts the closing entries; operational reports
+            keep measuring pre-closing activity.
+          </p>
+        </div>
+        <span className="badge badge-outline font-mono">
+          period {currentPeriod}
+        </span>
+      </div>
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        {[
+          ['Closable revenue', amounts.revenueTotal],
+          ['Closable expenses', amounts.expenseTotal],
+          ['Net result', amounts.netProfit],
+        ].map(([label, value]) => (
+          <div key={label} className="bg-base-200/60 rounded-lg p-3">
+            <div className="text-base-content/55 text-xs font-bold">
+              {label}
+            </div>
+            <div className="mt-1 font-mono text-sm font-black">
+              {formatVnd(Number(value))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        {periodDocument ? (
+          <span
+            className={cx(
+              'badge',
+              periodDocument.status === 'approved'
+                ? 'badge-success'
+                : 'badge-warning'
+            )}>
+            {periodDocument.number} {periodDocument.status}
+          </span>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-neutral btn-sm"
+            disabled={!amounts.closable}
+            onClick={onQueue}>
+            <PiFilePlus /> Queue income closing
+          </button>
+        )}
+        {!periodDocument && !amounts.closable ? (
+          <span className="text-base-content/50 text-sm">
+            Nothing to close: operational balances are zero.
+          </span>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
 function VatSettlementCard({
   data,
   onQueue,
@@ -2341,9 +2490,11 @@ function VatSettlementCard({
 function Reports({
   data,
   onViewDocument,
+  onQueueClosing,
 }: {
   data: WorkspaceData;
   onViewDocument: (documentId: string) => void;
+  onQueueClosing: () => void;
 }) {
   const rows = trialBalance(data);
   const totals = trialBalanceTotals(rows);
@@ -2435,6 +2586,10 @@ function Reports({
             ))}
           </dl>
         </Card>
+      </div>
+      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+        <BalanceSheetCard data={data} />
+        <IncomeClosingCard data={data} onQueue={onQueueClosing} />
       </div>
       {ledgerAccount && ledgerAccountCode ? (
         <Card className="mt-4">
@@ -2805,6 +2960,15 @@ export default function AccountingApp() {
     }
   };
 
+  const queueIncomeClosing = () => {
+    try {
+      accounting.createIncomeClosingDocument();
+      setActiveModule('approvals');
+    } catch (cause) {
+      showError(cause, 'Could not create the income closing document.');
+    }
+  };
+
   const autoMatchBank = () => {
     try {
       accounting.autoMatchBankStatementLines();
@@ -2999,7 +3163,13 @@ export default function AccountingApp() {
       />
     );
   else if (activeModule === 'reports')
-    content = <Reports data={data} onViewDocument={setSelectedDocumentId} />;
+    content = (
+      <Reports
+        data={data}
+        onViewDocument={setSelectedDocumentId}
+        onQueueClosing={queueIncomeClosing}
+      />
+    );
   else if (activeModule === 'invoices') {
     content = (
       <Card>

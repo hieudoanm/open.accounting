@@ -71,6 +71,13 @@ key is versioned for future migrations.
 - At most one non-cancelled VAT settlement document may exist per month; its
   postings must exactly offset the smaller of the deductible input VAT (33311)
   and output VAT payable (3331) ledger balances, revalidated at approval time
+- At most one non-cancelled income-closing document may exist per month; its
+  postings must exactly transfer current revenue and expense ledger balances
+  into retained earnings (421), revalidated at approval time, and closing with
+  negative operational balances is rejected
+- Income statements measure operational activity and exclude closing postings;
+  the balance sheet presents unclosed operational net results inside equity so
+  that assets always equal liabilities plus equity
 - Asset disposal documents derecognize exactly the asset's current accumulated
   depreciation (214) and net book value (811) against the asset cost account
   (211); at most one open disposal may exist per asset, disposal entries are

@@ -14,6 +14,9 @@ Desktop-first workspace layout inside the Tauri shell.
 - Reports expose trial-balance rows as drill-down targets opening a per-account
   general ledger with running balances; ledger rows open the source document
   detail
+- Reports present a balance sheet with a balanced/out-of-balance badge and a
+  period-end income-closing card with closable totals, current-period document
+  state and a queueing action
 - Tax exposes a period-end VAT settlement card with ledger balances, settleable
   amount, current-period document state and a queueing action that hands the
   settlement to the approval queue

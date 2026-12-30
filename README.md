@@ -90,6 +90,14 @@ The repository is a pnpm/Turborepo monorepo.
   </tr>
   <tr>
     <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/27-balance-sheet.png" alt="Balance sheet and period-end income closing" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/11-reports.png" alt="Reports with trial balance and income statement" />
+    </td>
+  </tr>
+  <tr>
+    <td>
       <img src="packages/apps/cross/tauri/screenshots/desktop/13-settings.png" alt="Settings showing native persistence backend state" />
     </td>
     <td>

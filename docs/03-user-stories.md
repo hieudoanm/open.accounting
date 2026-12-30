@@ -71,6 +71,11 @@
 > trial balance into any account's general ledger, so that period-end closing
 > is reproducible and every balance can be traced back to source documents.
 
+> As an accountant, I want to close revenue and expense balances into retained
+> earnings at period end and read a balance sheet that always balances, so that
+> financial statements reflect the true position before, during and after the
+> closing workflow.
+
 ## Accountant disposing of a fixed asset
 
 > As an accountant, I want to register new fixed assets with validated cost and

@@ -21,6 +21,8 @@ import {
   normalizeTaxCode,
   normalizeWarehouseCode,
   assetDisposalEntries,
+  incomeClosingEntries,
+  validateIncomeClosingDocument,
   validateVatSettlementDocument,
   vatSettlementAmounts,
   vatSettlementEntries,
@@ -102,6 +104,7 @@ export interface AccountingState {
   saveFixedAsset: (input: FixedAssetInput) => string;
   createAssetDisposalDocument: (assetId: string) => string;
   createVatSettlementDocument: () => string;
+  createIncomeClosingDocument: () => string;
   createBankStatementLine: (input: {
     date: string;
     reference: string;
@@ -500,6 +503,36 @@ export function useAccounting(): AccountingState {
     return document.id;
   }, [data]);
 
+  const createIncomeClosingDocument = useCallback(() => {
+    const now = new Date().toISOString();
+    const date = now.slice(0, 10);
+    const period = date.slice(0, 7);
+    const document: AccountingDocument = {
+      id: makeId('doc'),
+      type: 'incomeClosing',
+      number: `CLO-${period.replace('-', '')}`,
+      date,
+      description: `Income closing for ${period}: revenue and expenses closed into retained earnings`,
+      status: 'pendingApproval',
+      eInvoiceState: 'notApplicable',
+      createdAt: now,
+      entries: incomeClosingEntries(data).map((entry) => ({
+        ...entry,
+        id: makeId('entry'),
+      })),
+    };
+    const errors = [
+      ...validateDocument(document, data.accounts),
+      ...validateIncomeClosingDocument(data, document),
+    ];
+    if (errors.length > 0) throw new Error(errors.join(' '));
+    setData((current) => ({
+      ...current,
+      documents: [document, ...current.documents],
+    }));
+    return document.id;
+  }, [data]);
+
   const saveFixedAsset = useCallback(
     (input: FixedAssetInput) => {
       const errors = validateFixedAssetInput(data, input);
@@ -743,6 +776,14 @@ export function useAccounting(): AccountingState {
         );
         if (vatSettlementErrors.length > 0) {
           throw new Error(vatSettlementErrors.join(' '));
+        }
+        const incomeClosingErrors = validateIncomeClosingDocument(
+          data,
+          document,
+          documentId
+        );
+        if (incomeClosingErrors.length > 0) {
+          throw new Error(incomeClosingErrors.join(' '));
         }
         applyInventoryMovement(data, document);
       }
@@ -1078,6 +1119,7 @@ export function useAccounting(): AccountingState {
     createInvoiceCorrectionDocument,
     createDepreciationDocument,
     createVatSettlementDocument,
+    createIncomeClosingDocument,
     saveFixedAsset,
     createAssetDisposalDocument,
     createBankStatementLine,

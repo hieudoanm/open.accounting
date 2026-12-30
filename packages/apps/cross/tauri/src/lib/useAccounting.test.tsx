@@ -1400,4 +1400,45 @@ describe('useAccounting workspace operations', () => {
     );
     expect(approved?.status).toBe('approved');
   });
+  it('queues and approves income closing that zeroes operational balances', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    let documentId = '';
+    act(() => {
+      documentId = result.current.createIncomeClosingDocument();
+    });
+    const document = result.current.data.documents.find(
+      (candidate) => candidate.id === documentId
+    );
+    expect(document).toMatchObject({
+      type: 'incomeClosing',
+      status: 'pendingApproval',
+    });
+    const debit = document!.entries.reduce(
+      (total, entry) => total + entry.debit,
+      0
+    );
+    const credit = document!.entries.reduce(
+      (total, entry) => total + entry.credit,
+      0
+    );
+    expect(debit).toBe(credit);
+    expect(debit).toBeGreaterThan(0);
+
+    expect(() => result.current.createIncomeClosingDocument()).toThrow(
+      'already exists'
+    );
+
+    act(() => {
+      result.current.transitionDocument(documentId, 'approved');
+    });
+    expect(
+      result.current.data.documents.find(
+        (candidate) => candidate.id === documentId
+      )?.status
+    ).toBe('approved');
+
+    expect(() => result.current.createIncomeClosingDocument()).toThrow();
+  });
 });

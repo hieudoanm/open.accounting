@@ -32,6 +32,7 @@ export type DocumentType =
   | 'invoiceCancellation'
   | 'assetDisposal'
   | 'vatSettlement'
+  | 'incomeClosing'
   | 'journal';
 
 export type DocumentStatus =

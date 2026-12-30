@@ -64,6 +64,10 @@ parties, items and warehouses, and JSON import/export.
 | -------------------------------------- | ------------------------------------------------------------ |
 | ![Tax](screenshots/desktop/08-tax.png) | ![General ledger](screenshots/desktop/26-general-ledger.png) |
 
+| Balance sheet and income closing                         |
+| -------------------------------------------------------- |
+| ![Balance sheet](screenshots/desktop/27-balance-sheet.png) |
+
 | Inventory transfer form                                                  | Settings with persistence backend                |
 | ------------------------------------------------------------------------ | ------------------------------------------------ |
 | ![Inventory transfer](screenshots/desktop/18-new-inventory-transfer.png) | ![Settings](screenshots/desktop/13-settings.png) |

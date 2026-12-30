@@ -43,6 +43,10 @@ import {
   assetDisposalAmounts,
   assetDisposalEntries,
   validateAssetDisposalDocument,
+  balanceSheet,
+  incomeClosingAmounts,
+  incomeClosingEntries,
+  validateIncomeClosingDocument,
   validateVatSettlementDocument,
   vatSettlementAmounts,
   vatSettlementEntries,
@@ -2001,6 +2005,218 @@ describe('workspace format', () => {
       };
       expect(generalLedger(pendingOnly, '112')).toEqual([]);
       expect(generalLedger(data, '999')).toEqual([]);
+    });
+  });
+  describe('income closing', () => {
+    it('computes closable operational balances from the ledger', () => {
+      const data = createSeedWorkspace();
+      const amounts = incomeClosingAmounts(data);
+      expect(amounts.revenueTotal).toBeGreaterThan(0);
+      expect(amounts.expenseTotal).toBeGreaterThan(0);
+      expect(amounts.netProfit).toBe(
+        amounts.revenueTotal - amounts.expenseTotal
+      );
+      expect(amounts.closable).toBe(true);
+      expect(amounts.revenueAccounts.some((row) => row.code === '511')).toBe(
+        true
+      );
+    });
+
+    it('builds balanced closing entries into retained earnings', () => {
+      const data = createSeedWorkspace();
+      const entries = incomeClosingEntries(data);
+      const debit = entries.reduce((total, entry) => total + entry.debit, 0);
+      const credit = entries.reduce((total, entry) => total + entry.credit, 0);
+      expect(debit).toBe(credit);
+      expect(entries.some((entry) => entry.accountCode === '421')).toBe(true);
+      expect(
+        entries.find((entry) => entry.accountCode === '511')?.debit
+      ).toBeGreaterThan(0);
+      expect(
+        entries.find((entry) => entry.accountCode === '642')?.credit
+      ).toBeGreaterThan(0);
+    });
+
+    it('validates duplicates, staleness and empty periods', () => {
+      const data = createSeedWorkspace();
+      const validDocument = {
+        type: 'incomeClosing' as const,
+        date: '2027-03-31',
+        entries: incomeClosingEntries(data).map((entry, index) => ({
+          ...entry,
+          id: `entry-${index}`,
+        })),
+      };
+      expect(validateIncomeClosingDocument(data, validDocument)).toEqual([]);
+      expect(
+        validateIncomeClosingDocument(data, {
+          ...validDocument,
+          type: 'journal' as never,
+        })
+      ).toEqual([]);
+
+      const stale = {
+        ...validDocument,
+        entries: validDocument.entries.map((entry) =>
+          entry.accountCode === '511' && entry.debit > 0
+            ? { ...entry, debit: entry.debit - 1 }
+            : entry
+        ),
+      };
+      expect(
+        validateIncomeClosingDocument(data, stale).some((error) =>
+          error.includes('stale')
+        )
+      ).toBe(true);
+
+      const withDuplicate = {
+        ...data,
+        documents: [
+          ...data.documents,
+          {
+            ...validDocument,
+            id: 'doc-clo-dup',
+            number: 'CLO-DUP',
+            description: '',
+            status: 'pendingApproval' as const,
+            eInvoiceState: 'notApplicable' as const,
+            createdAt: 'x',
+          },
+        ],
+      };
+      expect(
+        validateIncomeClosingDocument(withDuplicate, validDocument).some(
+          (error) => error.includes('already exists')
+        )
+      ).toBe(true);
+
+      const empty = { ...data, documents: [] as typeof data.documents };
+      expect(
+        validateIncomeClosingDocument(empty, validDocument).some((error) =>
+          error.includes('nothing to close')
+        )
+      ).toBe(true);
+    });
+
+    it('keeps the income statement operational after closing postings', () => {
+      const data = createSeedWorkspace();
+      const before = incomeStatement(data);
+      const entries = incomeClosingEntries(data).map((entry, index) => ({
+        ...entry,
+        id: `closing-${index}`,
+      }));
+      const closed = {
+        ...data,
+        documents: [
+          {
+            id: 'doc-closing-approved',
+            type: 'incomeClosing' as const,
+            number: 'CLO-1',
+            date: '2026-12-31',
+            description: '',
+            status: 'approved' as const,
+            eInvoiceState: 'notApplicable' as const,
+            entries,
+            createdAt: 'x',
+          },
+          ...data.documents,
+        ],
+      };
+      const after = incomeStatement(closed);
+      expect(after.revenue).toBe(before.revenue);
+      expect(after.expenses).toBe(before.expenses);
+      expect(after.profitBeforeTax).toBe(before.profitBeforeTax);
+
+      const amounts = incomeClosingAmounts(closed);
+      expect(amounts.closable).toBe(false);
+      expect(amounts.revenueTotal).toBe(0);
+    });
+  });
+
+  describe('balance sheet', () => {
+    it('balances assets against liabilities, equity and unclosed earnings', () => {
+      const data = createSeedWorkspace();
+      const sheet = balanceSheet(data);
+      expect(sheet.balanced).toBe(true);
+      expect(sheet.totalAssets).toBe(sheet.totalLiabilitiesAndEquity);
+      expect(sheet.totalAssets).toBeGreaterThan(0);
+      expect(sheet.currentEarnings).toBeGreaterThan(0);
+      expect(sheet.assets.some((row) => row.code === '112')).toBe(true);
+      expect(sheet.liabilities.some((row) => row.code === '3331')).toBe(true);
+      expect(sheet.equity.some((row) => row.code === '411')).toBe(true);
+    });
+
+    it('nets contra-asset accumulated depreciation inside assets', () => {
+      const data = createSeedWorkspace();
+      const withDepreciation = {
+        ...data,
+        documents: [
+          {
+            id: 'doc-manual-dep',
+            type: 'journal' as const,
+            number: 'JV-DEP',
+            date: '2026-12-15',
+            description: '',
+            status: 'approved' as const,
+            eInvoiceState: 'notApplicable' as const,
+            entries: [
+              {
+                id: 'dep-1',
+                accountCode: '642',
+                debit: 1000000,
+                credit: 0,
+                memo: '',
+              },
+              {
+                id: 'dep-2',
+                accountCode: '214',
+                debit: 0,
+                credit: 1000000,
+                memo: '',
+              },
+            ],
+            createdAt: 'x',
+          },
+          ...data.documents,
+        ],
+      };
+      const sheet = balanceSheet(withDepreciation);
+      const depreciation = sheet.assets.find((row) => row.code === '214');
+      expect(depreciation).toBeDefined();
+      expect(depreciation!.amount).toBeLessThan(0);
+      expect(sheet.balanced).toBe(true);
+    });
+
+    it('moves earnings into equity after an approved closing', () => {
+      const data = createSeedWorkspace();
+      const before = balanceSheet(data);
+      const entries = incomeClosingEntries(data).map((entry, index) => ({
+        ...entry,
+        id: `closing-${index}`,
+      }));
+      const closed = {
+        ...data,
+        documents: [
+          {
+            id: 'doc-closing-approved',
+            type: 'incomeClosing' as const,
+            number: 'CLO-1',
+            date: '2026-12-31',
+            description: '',
+            status: 'approved' as const,
+            eInvoiceState: 'notApplicable' as const,
+            entries,
+            createdAt: 'x',
+          },
+          ...data.documents,
+        ],
+      };
+      const after = balanceSheet(closed);
+      expect(after.balanced).toBe(true);
+      expect(after.currentEarnings).toBe(0);
+      expect(after.totalAssets).toBe(before.totalAssets);
+      const retained = after.equity.find((row) => row.code === '421');
+      expect(retained?.amount).toBe(before.currentEarnings);
     });
   });
 });

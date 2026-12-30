@@ -27,6 +27,10 @@ Implemented first slice:
   against output VAT (3331) with duplicate-period and staleness validation
 - trial-balance drill-down into per-account general ledgers with running
   balances and document-detail navigation
+- monthly income-closing documents transferring revenue/expense balances into
+  retained earnings (421), with operational income statements excluding closing
+  postings and a self-balancing balance sheet carrying unclosed earnings in
+  equity
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

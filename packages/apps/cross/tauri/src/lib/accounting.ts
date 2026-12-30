@@ -169,17 +169,109 @@ export function trialBalanceTotals(rows: TrialBalanceRow[]): {
   );
 }
 
+export function operationalAccountNet(
+  data: WorkspaceData
+): Map<string, number> {
+  const totals = new Map<string, number>();
+  for (const document of approvedDocuments(data)) {
+    if (document.type === 'incomeClosing') continue;
+    for (const entry of document.entries) {
+      totals.set(
+        entry.accountCode,
+        (totals.get(entry.accountCode) ?? 0) + entry.debit - entry.credit
+      );
+    }
+  }
+  return totals;
+}
+
 export function incomeStatement(data: WorkspaceData): IncomeStatement {
-  const rows = trialBalance(data);
-  const balance = (code: string) =>
-    rows.find((row) => row.account.code === code)?.balance ?? 0;
-  const revenue = balance('511');
-  const expenses = balance('632') + balance('642');
+  const net = operationalAccountNet(data);
+  let revenue = 0;
+  let expenses = 0;
+  for (const account of data.accounts) {
+    const value = net.get(account.code) ?? 0;
+    if (account.category === 'revenue') revenue += -value;
+    if (account.category === 'expense') expenses += value;
+  }
+  const outputVat = -(net.get('3331') ?? 0);
   return {
     revenue,
     expenses,
-    outputVat: balance('3331'),
+    outputVat,
     profitBeforeTax: revenue - expenses,
+  };
+}
+
+export interface BalanceSheetSection {
+  code: string;
+  name: string;
+  amount: number;
+}
+
+export interface BalanceSheet {
+  assets: BalanceSheetSection[];
+  totalAssets: number;
+  liabilities: BalanceSheetSection[];
+  totalLiabilities: number;
+  equity: BalanceSheetSection[];
+  currentEarnings: number;
+  totalEquity: number;
+  totalLiabilitiesAndEquity: number;
+  balanced: boolean;
+}
+
+export function balanceSheet(data: WorkspaceData): BalanceSheet {
+  const rawNet = new Map<string, number>();
+  for (const document of approvedDocuments(data)) {
+    for (const entry of document.entries) {
+      rawNet.set(
+        entry.accountCode,
+        (rawNet.get(entry.accountCode) ?? 0) + entry.debit - entry.credit
+      );
+    }
+  }
+  const section = (account: Account, sign: 1 | -1): BalanceSheetSection => ({
+    code: account.code,
+    name: account.name,
+    amount: sign * (rawNet.get(account.code) ?? 0),
+  });
+  const assets = data.accounts
+    .filter((account) => account.category === 'asset')
+    .map((account) => section(account, 1))
+    .filter((row) => row.amount !== 0);
+  const liabilities = data.accounts
+    .filter((account) => account.category === 'liability')
+    .map((account) => section(account, -1))
+    .filter((row) => row.amount !== 0);
+  const equity = data.accounts
+    .filter((account) => account.category === 'equity')
+    .map((account) => section(account, -1))
+    .filter((row) => row.amount !== 0);
+  const unclosed = data.accounts
+    .filter(
+      (account) =>
+        account.category === 'revenue' || account.category === 'expense'
+    )
+    .reduce((total, account) => total + (rawNet.get(account.code) ?? 0), 0);
+  const currentEarnings = -unclosed + 0;
+  const totalAssets = assets.reduce((total, row) => total + row.amount, 0);
+  const totalLiabilities = liabilities.reduce(
+    (total, row) => total + row.amount,
+    0
+  );
+  const totalEquity =
+    equity.reduce((total, row) => total + row.amount, 0) + currentEarnings;
+  return {
+    assets,
+    totalAssets,
+    liabilities,
+    totalLiabilities,
+    equity,
+    currentEarnings,
+    totalEquity,
+    totalLiabilitiesAndEquity: totalLiabilities + totalEquity,
+    balanced: totalAssets === totalLiabilities + totalEquity,
   };
 }
 
@@ -2051,6 +2143,136 @@ export function vatSettlementEntries(amount: number): Omit<Entry, 'id'>[] {
       memo: 'Deductible input VAT settled against output VAT',
     },
   ];
+}
+
+export function incomeClosingAmounts(data: WorkspaceData): {
+  revenueAccounts: BalanceSheetSection[];
+  expenseAccounts: BalanceSheetSection[];
+  revenueTotal: number;
+  expenseTotal: number;
+  netProfit: number;
+  closable: boolean;
+} {
+  const rows = trialBalance(data);
+  const revenueAccounts = rows
+    .filter((row) => row.account.category === 'revenue' && row.balance !== 0)
+    .map((row) => ({
+      code: row.account.code,
+      name: row.account.name,
+      amount: row.balance,
+    }));
+  const expenseAccounts = rows
+    .filter((row) => row.account.category === 'expense' && row.balance !== 0)
+    .map((row) => ({
+      code: row.account.code,
+      name: row.account.name,
+      amount: row.balance,
+    }));
+  const revenueTotal = revenueAccounts.reduce(
+    (total, row) => total + row.amount,
+    0
+  );
+  const expenseTotal = expenseAccounts.reduce(
+    (total, row) => total + row.amount,
+    0
+  );
+  return {
+    revenueAccounts,
+    expenseAccounts,
+    revenueTotal,
+    expenseTotal,
+    netProfit: revenueTotal - expenseTotal,
+    closable: revenueTotal > 0 || expenseTotal > 0,
+  };
+}
+
+export function incomeClosingEntries(data: WorkspaceData): Omit<Entry, 'id'>[] {
+  const amounts = incomeClosingAmounts(data);
+  const entries: Omit<Entry, 'id'>[] = [];
+  for (const revenue of amounts.revenueAccounts) {
+    if (revenue.amount <= 0) continue;
+    entries.push({
+      accountCode: revenue.code,
+      debit: revenue.amount,
+      credit: 0,
+      memo: `Close ${revenue.name} to retained earnings`,
+    });
+  }
+  if (amounts.revenueTotal > 0) {
+    entries.push({
+      accountCode: '421',
+      debit: 0,
+      credit: amounts.revenueTotal,
+      memo: 'Revenue closed into retained earnings',
+    });
+  }
+  if (amounts.expenseTotal > 0) {
+    entries.push({
+      accountCode: '421',
+      debit: amounts.expenseTotal,
+      credit: 0,
+      memo: 'Expenses closed into retained earnings',
+    });
+  }
+  for (const expense of amounts.expenseAccounts) {
+    if (expense.amount <= 0) continue;
+    entries.push({
+      accountCode: expense.code,
+      debit: 0,
+      credit: expense.amount,
+      memo: `Close ${expense.name} to retained earnings`,
+    });
+  }
+  return entries;
+}
+
+export function validateIncomeClosingDocument(
+  data: WorkspaceData,
+  document: Pick<AccountingDocument, 'type' | 'date' | 'entries'>,
+  excludeDocumentId?: string
+): string[] {
+  if (document.type !== 'incomeClosing') return [];
+  const errors: string[] = [];
+  const amounts = incomeClosingAmounts(data);
+  if (!amounts.closable) {
+    errors.push(
+      'There is nothing to close: revenue and expense ledger balances are all zero.'
+    );
+  }
+  const negative = [
+    ...amounts.revenueAccounts,
+    ...amounts.expenseAccounts,
+  ].filter((row) => row.amount < 0);
+  if (negative.length > 0) {
+    errors.push(
+      `Cannot close with negative operational balances: ${negative
+        .map((row) => row.code)
+        .join(', ')}.`
+    );
+  }
+  const period = document.date.slice(0, 7);
+  const duplicate = data.documents.some(
+    (candidate) =>
+      candidate.id !== excludeDocumentId &&
+      candidate.type === 'incomeClosing' &&
+      candidate.status !== 'cancelled' &&
+      candidate.date.slice(0, 7) === period
+  );
+  if (duplicate) {
+    errors.push(`An income closing document already exists for ${period}.`);
+  }
+  const expected = incomeClosingEntries(data);
+  const shape = (entries: Pick<Entry, 'accountCode' | 'debit' | 'credit'>[]) =>
+    entries
+      .map((entry) => `${entry.accountCode}:${entry.debit}:${entry.credit}`)
+      .sort()
+      .join('|');
+  if (shape(document.entries) !== shape(expected)) {
+    errors.push(
+      'Income closing postings do not match current operational balances; the document is stale or misstated.'
+    );
+  }
+  return [...new Set(errors)];
 }
 
 export function validateVatSettlementDocument(

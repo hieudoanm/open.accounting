@@ -155,6 +155,14 @@ The repository is a pnpm/Turborepo monorepo.
       <img src="packages/apps/cross/tauri/screenshots/desktop/05-sales.png" alt="Sales module with receivables positions" />
     </td>
   </tr>
+  <tr>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/36-document-search.png" alt="Global document search with ranked results" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/19-error-state.png" alt="Recoverable error state" />
+    </td>
+  </tr>
 </table>
 
 ### Landing site

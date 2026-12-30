@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   accumulatedDepreciation,
+  searchDocuments,
   amountInWords,
   applyInventoryMovement,
   approvedDocuments,
@@ -3185,5 +3186,72 @@ describe('amountInWords', () => {
   it('rejects non-integer and negative amounts', () => {
     expect(amountInWords(-5)).toBe('');
     expect(amountInWords(1.5)).toBe('');
+  });
+});
+
+describe('searchDocuments', () => {
+  it('ranks exact numbers above prefix, substring, party and description', () => {
+    const data = createSeedWorkspace();
+    const document = data.documents.find(
+      (candidate) => candidate.number === 'SI-0001'
+    );
+    expect(document).toBeDefined();
+    const target = {
+      ...document!,
+      id: 'doc-target',
+      number: 'SI-0001',
+      description: 'unrelated',
+      partyId: undefined,
+    };
+    const prefixed = {
+      ...document!,
+      id: 'doc-prefix',
+      number: 'SI-0001-COPY',
+      description: 'unrelated',
+      partyId: undefined,
+    };
+    const partyMatch = {
+      ...document!,
+      id: 'doc-party',
+      number: 'ZZ-9999',
+      description: 'unrelated',
+      partyId: document!.partyId,
+    };
+    const descriptionMatch = {
+      ...document!,
+      id: 'doc-desc',
+      number: 'ZZ-9998',
+      description: 'contains si-0001 reference',
+      partyId: undefined,
+    };
+    const haystack = {
+      ...data,
+      documents: [descriptionMatch, partyMatch, prefixed, target],
+    };
+    const results = searchDocuments(haystack, 'si-0001');
+    expect(results.map((entry) => entry.id)).toEqual([
+      'doc-target',
+      'doc-prefix',
+      'doc-desc',
+    ]);
+  });
+
+  it('matches parties case-insensitively and respects the limit', () => {
+    const data = createSeedWorkspace();
+    const customer = data.parties.find((party) => party.role === 'customer');
+    expect(customer).toBeDefined();
+    const results = searchDocuments(data, customer!.name.toLowerCase());
+    expect(results.length).toBeGreaterThan(0);
+    expect(results.every((document) => document.partyId === customer!.id)).toBe(
+      true
+    );
+    expect(searchDocuments(data, customer!.name, 1)).toHaveLength(1);
+  });
+
+  it('requires at least two characters and trims input', () => {
+    const data = createSeedWorkspace();
+    expect(searchDocuments(data, 's')).toEqual([]);
+    expect(searchDocuments(data, '  ')).toEqual([]);
+    expect(searchDocuments(data, ' SI-0001 ').length).toBeGreaterThan(0);
   });
 });

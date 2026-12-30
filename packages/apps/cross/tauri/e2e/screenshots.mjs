@@ -98,6 +98,11 @@ try {
   await save('02-overview-dark.png');
   await page.getByRole('button', { name: 'Toggle theme' }).click();
 
+  await page.locator('input[aria-label="Search documents"]').fill('anpha');
+  await page.waitForTimeout(300);
+  await save('36-document-search.png');
+  await page.keyboard.press('Escape');
+
   await page.getByRole('button', { name: 'New template' }).click();
   await page
     .locator('input[aria-label="Template label"]')

@@ -17,7 +17,8 @@ Desktop-first workspace layout inside the Tauri shell.
   show prior-month delta badges coloured by favourability; aging reports
   accept an as-of date and reconstruct positions from approval-time cutoffs,
   and party statements accept a monthly period with non-navigable opening
-  rows; document detail views carry printable voucher previews, an
+  rows; the header carries global ranked document search, and document
+  detail views carry printable voucher previews, an
   attachment registry and an
   append-only notes thread with
   timestamps; the dashboard carries a recurring-documents card with due

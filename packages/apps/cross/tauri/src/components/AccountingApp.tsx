@@ -43,6 +43,7 @@ import {
   documentInvoiceAmounts,
   validateDocumentDuplication,
   amountInWords,
+  searchDocuments,
   documentAttachments,
   documentNotes,
   effectiveInvoiceAmounts,
@@ -897,6 +898,92 @@ function BankReconciliationCard({
         </div>
       )}
     </Card>
+  );
+}
+
+function DocumentSearch({
+  data,
+  onSelect,
+}: {
+  data: WorkspaceData;
+  onSelect: (documentId: string) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const results = searchDocuments(data, query);
+  const close = () => {
+    setOpen(false);
+    setQuery('');
+  };
+  return (
+    <div className="relative">
+      {open ? (
+        <button
+          type="button"
+          aria-label="Close search"
+          className="fixed inset-0 z-30 cursor-default"
+          onClick={close}
+        />
+      ) : null}
+      <input
+        type="search"
+        className="input input-sm input-bordered relative z-40 w-40 md:w-56"
+        placeholder="Search documents…"
+        aria-label="Search documents"
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') close();
+          if (event.key === 'Enter' && results.length > 0) {
+            onSelect(results[0].id);
+            close();
+          }
+        }}
+      />
+      {open && query.trim().length >= 2 ? (
+        <div className="card bg-base-100 absolute right-0 z-40 mt-1 max-h-96 w-80 overflow-y-auto shadow-xl md:w-96">
+          <div className="card-body p-2">
+            {results.length === 0 ? (
+              <p className="text-base-content/50 p-3 text-sm">
+                No documents match “{query.trim()}”.
+              </p>
+            ) : (
+              <ul className="space-y-1">
+                {results.map((document) => (
+                  <li key={document.id}>
+                    <button
+                      type="button"
+                      className="hover:bg-base-200 w-full rounded-lg px-3 py-2 text-left"
+                      onClick={() => {
+                        onSelect(document.id);
+                        close();
+                      }}>
+                      <span className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-sm font-bold">
+                          {document.number}
+                        </span>
+                        <StatusBadge status={document.status} />
+                      </span>
+                      <span className="text-base-content/60 mt-0.5 block truncate text-xs">
+                        {DOCUMENT_TYPE_LABELS[document.type]} · {document.date}{' '}
+                        · {partyName(data, document.partyId)}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs">
+                        {document.description}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -4815,6 +4902,7 @@ export default function AccountingApp() {
             </p>
           </div>
           <div className="ml-auto flex items-center gap-2">
+            <DocumentSearch data={data} onSelect={setSelectedDocumentId} />
             <button
               className="btn btn-ghost btn-sm btn-square"
               aria-label="Toggle theme"

@@ -76,6 +76,12 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant finding a document
+
+> As an accountant, I want to search all documents by number, party or
+> description from anywhere in the app, so I can jump straight to the
+> document a colleague or auditor asks about instead of browsing modules.
+
 ## Accountant printing vouchers
 
 > As an accountant, I want a printable voucher for any document — company

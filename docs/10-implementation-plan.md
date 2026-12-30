@@ -127,6 +127,9 @@
 - Printable vouchers: paper-style voucher previews with company header,
   bordered entry tables, amount-in-words totals, signature blocks and print
   output
+- Global document search: ranked matching across numbers, parties and
+  descriptions from the header, with keyboard navigation into document
+  detail
 
 ## Next
 

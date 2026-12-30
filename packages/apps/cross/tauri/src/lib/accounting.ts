@@ -2756,6 +2756,41 @@ export function amountInWords(amount: number): string {
   return `${groups.join(' ')} đồng`;
 }
 
+/** Ranked document search across numbers, parties and descriptions. */
+export function searchDocuments(
+  data: WorkspaceData,
+  query: string,
+  limit = 8
+): AccountingDocument[] {
+  const needle = query.trim().toLowerCase();
+  if (needle.length < 2) return [];
+  return data.documents
+    .map((document) => {
+      const number = document.number.toLowerCase();
+      const description = document.description.toLowerCase();
+      const party = (
+        data.parties.find((candidate) => candidate.id === document.partyId)
+          ?.name ?? ''
+      ).toLowerCase();
+      let score = 0;
+      if (number === needle) score = 100;
+      else if (number.startsWith(needle)) score = 80;
+      else if (number.includes(needle)) score = 60;
+      else if (party.includes(needle)) score = 40;
+      else if (description.includes(needle)) score = 20;
+      return { document, score };
+    })
+    .filter((entry) => entry.score > 0)
+    .sort(
+      (left, right) =>
+        right.score - left.score ||
+        right.document.date.localeCompare(left.document.date) ||
+        right.document.createdAt.localeCompare(left.document.createdAt)
+    )
+    .slice(0, limit)
+    .map((entry) => entry.document);
+}
+
 export function documentAttachments(
   data: WorkspaceData,
   documentId: string

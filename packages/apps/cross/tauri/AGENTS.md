@@ -55,6 +55,7 @@ Implemented first slice:
 - per-item stock cards with retroactively derived opening quantities
 - document attachment metadata registry linked from document detail views
 - printable voucher previews with amount-in-words totals and print CSS
+- global ranked document search from the application header
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

@@ -88,6 +88,10 @@ parties, items and warehouses, and JSON import/export.
 | ---------------------------------------------- | ------------------------------------------ |
 | ![Voucher](screenshots/desktop/35-voucher.png) | ![Sales](screenshots/desktop/05-sales.png) |
 
+| Document search                                                |
+| -------------------------------------------------------------- |
+| ![Document search](screenshots/desktop/36-document-search.png) |
+
 | Loading skeleton                                                 | Error state                                            | Empty state                                            |
 | ---------------------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------ |
 | ![Loading skeleton](screenshots/desktop/00-loading-skeleton.png) | ![Error state](screenshots/desktop/19-error-state.png) | ![Empty state](screenshots/desktop/20-empty-state.png) |

@@ -33,6 +33,7 @@ export type DocumentType =
   | 'assetDisposal'
   | 'vatSettlement'
   | 'incomeClosing'
+  | 'openingBalance'
   | 'journal';
 
 export type DocumentStatus =

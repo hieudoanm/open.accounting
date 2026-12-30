@@ -1441,4 +1441,56 @@ describe('useAccounting workspace operations', () => {
 
     expect(() => result.current.createIncomeClosingDocument()).toThrow();
   });
+  it('creates and approves opening balance documents', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    expect(() =>
+      result.current.createOpeningBalanceDocument({
+        date: '2026-11-01',
+        description: 'Unbalanced',
+        amounts: [{ accountCode: '112', amount: 1000 }],
+      })
+    ).toThrow();
+
+    expect(() =>
+      result.current.createOpeningBalanceDocument({
+        date: '2026-11-01',
+        description: 'Operational',
+        amounts: [
+          { accountCode: '511', amount: 1000 },
+          { accountCode: '411', amount: 1000 },
+        ],
+      })
+    ).toThrow('balance-sheet');
+
+    let documentId = '';
+    act(() => {
+      documentId = result.current.createOpeningBalanceDocument({
+        date: '2026-11-01',
+        description: 'Additional migrated balances',
+        amounts: [
+          { accountCode: '111', amount: 5000000 },
+          { accountCode: '411', amount: 5000000 },
+        ],
+      });
+    });
+    const document = result.current.data.documents.find(
+      (candidate) => candidate.id === documentId
+    );
+    expect(document).toMatchObject({
+      type: 'openingBalance',
+      status: 'pendingApproval',
+    });
+    expect(document!.entries).toHaveLength(2);
+
+    act(() => {
+      result.current.transitionDocument(documentId, 'approved');
+    });
+    expect(
+      result.current.data.documents.find(
+        (candidate) => candidate.id === documentId
+      )?.status
+    ).toBe('approved');
+  });
 });

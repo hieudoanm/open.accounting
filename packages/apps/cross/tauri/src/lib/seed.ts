@@ -45,6 +45,48 @@ export function createSeedWorkspace(): WorkspaceData {
     ],
     documents: [
       {
+        id: 'doc-opening',
+        type: 'openingBalance',
+        number: 'OP-0001',
+        date: '2026-11-01',
+        description:
+          'Opening balances migrated from the prior bookkeeping system',
+        status: 'approved',
+        eInvoiceState: 'notApplicable',
+        createdAt,
+        approvedAt: '2026-11-01T08:30:00.000Z',
+        entries: [
+          {
+            id: 'e-open-1',
+            accountCode: '156',
+            debit: 193_540_000,
+            credit: 0,
+            memo: 'Opening inventory at weighted-average cost',
+          },
+          {
+            id: 'e-open-2',
+            accountCode: '211',
+            debit: 816_000_000,
+            credit: 0,
+            memo: 'Opening fixed-asset cost',
+          },
+          {
+            id: 'e-open-3',
+            accountCode: '214',
+            debit: 0,
+            credit: 149_400_000,
+            memo: 'Opening accumulated depreciation',
+          },
+          {
+            id: 'e-open-4',
+            accountCode: '411',
+            debit: 0,
+            credit: 860_140_000,
+            memo: 'Net opening balances against owner capital',
+          },
+        ],
+      },
+      {
         id: 'doc-capital',
         type: 'receipt',
         number: 'RC-0001',

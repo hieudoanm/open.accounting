@@ -76,6 +76,13 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant migrating opening balances
+
+> As an accountant adopting the app mid-year, I want to enter my prior system's
+> opening balances in each account's normal direction with live balancing, so
+> that the ledger starts from my real position through the same approval
+> controls as every other posting.
+
 ## Accountant disposing of a fixed asset
 
 > As an accountant, I want to register new fixed assets with validated cost and

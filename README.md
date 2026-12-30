@@ -93,7 +93,7 @@ The repository is a pnpm/Turborepo monorepo.
       <img src="packages/apps/cross/tauri/screenshots/desktop/27-balance-sheet.png" alt="Balance sheet and period-end income closing" />
     </td>
     <td>
-      <img src="packages/apps/cross/tauri/screenshots/desktop/11-reports.png" alt="Reports with trial balance and income statement" />
+      <img src="packages/apps/cross/tauri/screenshots/desktop/28-opening-balances.png" alt="Opening balance migration assistant" />
     </td>
   </tr>
   <tr>

@@ -78,6 +78,9 @@ key is versioned for future migrations.
 - Income statements measure operational activity and exclude closing postings;
   the balance sheet presents unclosed operational net results inside equity so
   that assets always equal liabilities plus equity
+- Opening-balance documents may only post to asset, liability and equity
+  accounts; revenue and expense positions always start at zero and accumulate
+  through operational documents alone
 - Asset disposal documents derecognize exactly the asset's current accumulated
   depreciation (214) and net book value (811) against the asset cost account
   (211); at most one open disposal may exist per asset, disposal entries are

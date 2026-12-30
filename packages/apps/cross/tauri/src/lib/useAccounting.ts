@@ -22,7 +22,9 @@ import {
   normalizeWarehouseCode,
   assetDisposalEntries,
   incomeClosingEntries,
+  openingBalanceEntries,
   validateIncomeClosingDocument,
+  validateOpeningBalanceDocument,
   validateVatSettlementDocument,
   vatSettlementAmounts,
   vatSettlementEntries,
@@ -105,6 +107,11 @@ export interface AccountingState {
   createAssetDisposalDocument: (assetId: string) => string;
   createVatSettlementDocument: () => string;
   createIncomeClosingDocument: () => string;
+  createOpeningBalanceDocument: (input: {
+    date: string;
+    description: string;
+    amounts: { accountCode: string; amount: number }[];
+  }) => string;
   createBankStatementLine: (input: {
     date: string;
     reference: string;
@@ -533,6 +540,40 @@ export function useAccounting(): AccountingState {
     return document.id;
   }, [data]);
 
+  const createOpeningBalanceDocument = useCallback(
+    (input: {
+      date: string;
+      description: string;
+      amounts: { accountCode: string; amount: number }[];
+    }) => {
+      const now = new Date().toISOString();
+      const document: AccountingDocument = {
+        id: makeId('doc'),
+        type: 'openingBalance',
+        number: `OP-${input.date.replaceAll('-', '').slice(0, 8)}`,
+        date: input.date,
+        description: input.description || 'Opening balance migration',
+        status: 'pendingApproval',
+        eInvoiceState: 'notApplicable',
+        createdAt: now,
+        entries: openingBalanceEntries(input.amounts, data.accounts).map(
+          (entry) => ({ ...entry, id: makeId('entry') })
+        ),
+      };
+      const errors = [
+        ...validateDocument(document, data.accounts),
+        ...validateOpeningBalanceDocument(data, document),
+      ];
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      setData((current) => ({
+        ...current,
+        documents: [document, ...current.documents],
+      }));
+      return document.id;
+    },
+    [data]
+  );
+
   const saveFixedAsset = useCallback(
     (input: FixedAssetInput) => {
       const errors = validateFixedAssetInput(data, input);
@@ -784,6 +825,13 @@ export function useAccounting(): AccountingState {
         );
         if (incomeClosingErrors.length > 0) {
           throw new Error(incomeClosingErrors.join(' '));
+        }
+        const openingBalanceErrors = validateOpeningBalanceDocument(
+          data,
+          document
+        );
+        if (openingBalanceErrors.length > 0) {
+          throw new Error(openingBalanceErrors.join(' '));
         }
         applyInventoryMovement(data, document);
       }
@@ -1120,6 +1168,7 @@ export function useAccounting(): AccountingState {
     createDepreciationDocument,
     createVatSettlementDocument,
     createIncomeClosingDocument,
+    createOpeningBalanceDocument,
     saveFixedAsset,
     createAssetDisposalDocument,
     createBankStatementLine,

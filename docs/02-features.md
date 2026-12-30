@@ -48,6 +48,8 @@ Implemented local-first slices:
   that keep measuring operational activity after closing
 - a self-balancing balance sheet that presents unclosed current earnings inside
   equity until closing moves them into retained earnings
+- opening-balance migration with a guided account-normal assistant and
+  approval-controlled documents restricted to balance-sheet accounts
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

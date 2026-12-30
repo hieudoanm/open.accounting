@@ -64,6 +64,7 @@ import {
 } from '@/lib/accounting';
 import LoadingSkeleton from '@/components/LoadingSkeleton';
 import CompanyProfileCard from '@/components/CompanyProfileCard';
+import OpeningBalanceModal from '@/components/OpeningBalanceModal';
 import {
   DisposeAssetButton,
   NewAssetModal,
@@ -125,6 +126,7 @@ const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   assetDisposal: 'Asset disposal',
   vatSettlement: 'VAT settlement',
   incomeClosing: 'Income closing',
+  openingBalance: 'Opening balance',
   journal: 'Manual journal',
 };
 
@@ -1168,6 +1170,7 @@ function NewDocumentModal({
     assetDisposal: ['214', '211'],
     vatSettlement: ['3331', '33311'],
     incomeClosing: ['511', '421'],
+    openingBalance: ['156', '411'],
     journal: ['642', '112'],
   };
   const [debitAccount, setDebitAccount] = useState(defaults.receipt[0]);
@@ -2848,6 +2851,7 @@ export default function AccountingApp() {
   );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [assetModalOpen, setAssetModalOpen] = useState(false);
+  const [openingModalOpen, setOpeningModalOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [documentSeed, setDocumentSeed] = useState({
     number: 'DOC-0001',
@@ -3590,6 +3594,20 @@ export default function AccountingApp() {
           </div>
         </Card>
         <Card>
+          <h2 className="text-lg font-black">Opening balances</h2>
+          <p className="text-base-content/55 mt-1 text-sm">
+            Migrate balance-sheet opening positions from a prior system into an
+            approval-controlled opening document.
+          </p>
+          <div className="mt-5">
+            <button
+              className="btn btn-outline btn-sm"
+              onClick={() => setOpeningModalOpen(true)}>
+              <PiFilePlus /> Enter opening balances
+            </button>
+          </div>
+        </Card>
+        <Card>
           <h2 className="text-lg font-black">Persistence</h2>
           <p className="text-base-content/55 mt-1 text-sm">
             The desktop shell stores the workspace in its native app-data
@@ -3780,6 +3798,13 @@ export default function AccountingApp() {
         <NewAssetModal
           accounting={accounting}
           onClose={() => setAssetModalOpen(false)}
+        />
+      ) : null}
+      {openingModalOpen ? (
+        <OpeningBalanceModal
+          accounting={accounting}
+          onClose={() => setOpeningModalOpen(false)}
+          onCreated={() => setActiveModule('approvals')}
         />
       ) : null}
       {documentModalOpen ? (

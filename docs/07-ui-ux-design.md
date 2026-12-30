@@ -20,6 +20,9 @@ Desktop-first workspace layout inside the Tauri shell.
 - Tax exposes a period-end VAT settlement card with ledger balances, settleable
   amount, current-period document state and a queueing action that hands the
   settlement to the approval queue
+- Settings expose an opening-balance assistant listing balance-sheet accounts
+  with normal-direction inputs, live debit/credit totals and a balance gate on
+  submission
 - Fixed assets expose accumulated and net-book values plus a monthly action that
   queues depreciation journals for approval; a validated creation form registers
   new assets, and a two-click disposal action drafts the write-off journal and

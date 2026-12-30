@@ -139,6 +139,15 @@ try {
   await save('25-new-fixed-asset.png');
   await page.getByRole('button', { name: 'Cancel' }).click();
 
+  await openModule('Settings');
+  await page.getByRole('button', { name: /Enter opening balances/ }).click();
+  await page.locator('input[name="date"]').fill('2026-11-01');
+  await page.getByLabel('Opening amount for 111').fill('25000000');
+  await page.getByLabel('Opening amount for 156').fill('40000000');
+  await page.getByLabel('Opening amount for 411').fill('65000000');
+  await save('28-opening-balances.png');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
   await openModule('Master data');
   await save('23-master-data.png');
   await page.getByRole('button', { name: 'New item' }).click();

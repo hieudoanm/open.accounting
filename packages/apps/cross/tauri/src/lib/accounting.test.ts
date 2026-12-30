@@ -44,6 +44,8 @@ import {
   assetDisposalEntries,
   validateAssetDisposalDocument,
   balanceSheet,
+  openingBalanceEntries,
+  validateOpeningBalanceDocument,
   incomeClosingAmounts,
   incomeClosingEntries,
   validateIncomeClosingDocument,
@@ -140,7 +142,7 @@ describe('reports', () => {
   it('builds a balanced trial balance from approved documents only', () => {
     const rows = trialBalance(workspace);
     const totals = trialBalanceTotals(rows);
-    expect(approvedDocuments(workspace)).toHaveLength(5);
+    expect(approvedDocuments(workspace)).toHaveLength(6);
     expect(totals.debit).toBe(totals.credit);
     expect(rows.find((row) => row.account.code === '112')?.balance).toBe(
       2_235_000_000
@@ -2217,6 +2219,97 @@ describe('workspace format', () => {
       expect(after.totalAssets).toBe(before.totalAssets);
       const retained = after.equity.find((row) => row.code === '421');
       expect(retained?.amount).toBe(before.currentEarnings);
+    });
+  });
+  describe('opening balances', () => {
+    it('builds entries in account-normal directions and skips zero amounts', () => {
+      const data = createSeedWorkspace();
+      const entries = openingBalanceEntries(
+        [
+          { accountCode: '156', amount: 1000000 },
+          { accountCode: '411', amount: 1000000 },
+          { accountCode: '112', amount: 0 },
+        ],
+        data.accounts
+      );
+      expect(entries).toHaveLength(2);
+      expect(entries[0]).toMatchObject({
+        accountCode: '156',
+        debit: 1000000,
+        credit: 0,
+      });
+      expect(entries[1]).toMatchObject({
+        accountCode: '411',
+        debit: 0,
+        credit: 1000000,
+      });
+    });
+
+    it('rejects operational accounts and accepts balance-sheet postings', () => {
+      const data = createSeedWorkspace();
+      const valid = {
+        type: 'openingBalance' as const,
+        entries: [
+          { id: 'e1', accountCode: '112', debit: 500, credit: 0, memo: '' },
+          { id: 'e2', accountCode: '411', debit: 0, credit: 500, memo: '' },
+        ],
+      };
+      expect(validateOpeningBalanceDocument(data, valid)).toEqual([]);
+      expect(
+        validateOpeningBalanceDocument(data, {
+          ...valid,
+          type: 'journal' as never,
+        })
+      ).toEqual([]);
+
+      const operational = {
+        type: 'openingBalance' as const,
+        entries: [
+          { id: 'e1', accountCode: '511', debit: 500, credit: 0, memo: '' },
+          { id: 'e2', accountCode: '411', debit: 0, credit: 500, memo: '' },
+        ],
+      };
+      expect(
+        validateOpeningBalanceDocument(data, operational).some((error) =>
+          error.includes('balance-sheet accounts')
+        )
+      ).toBe(true);
+
+      const single = {
+        type: 'openingBalance' as const,
+        entries: [
+          { id: 'e1', accountCode: '112', debit: 500, credit: 0, memo: '' },
+        ],
+      };
+      expect(
+        validateOpeningBalanceDocument(data, single).some((error) =>
+          error.includes('at least two')
+        )
+      ).toBe(true);
+    });
+
+    it('seed opening document aligns ledger with inventory and asset registers', () => {
+      const data = createSeedWorkspace();
+      const opening = data.documents.find(
+        (document) => document.type === 'openingBalance'
+      );
+      expect(opening).toBeDefined();
+      expect(validateOpeningBalanceDocument(data, opening!)).toEqual([]);
+
+      const sheet = balanceSheet(data);
+      expect(sheet.balanced).toBe(true);
+      const inventory = sheet.assets.find((row) => row.code === '156');
+      const registerValue = data.items.reduce(
+        (total, item) => total + item.onHand * item.unitCost,
+        0
+      );
+      expect(inventory?.amount).toBe(registerValue);
+      const fixedAssets = sheet.assets.find((row) => row.code === '211');
+      expect(fixedAssets?.amount).toBe(
+        data.fixedAssets.reduce((total, asset) => total + asset.cost, 0)
+      );
+      const depreciation = sheet.assets.find((row) => row.code === '214');
+      expect(depreciation?.amount).toBeLessThan(0);
     });
   });
 });

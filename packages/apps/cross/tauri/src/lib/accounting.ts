@@ -2275,6 +2275,52 @@ export function validateIncomeClosingDocument(
   return [...new Set(errors)];
 }
 
+export function openingBalanceEntries(
+  inputs: { accountCode: string; amount: number }[],
+  accounts: Account[]
+): Omit<Entry, 'id'>[] {
+  return inputs
+    .filter((input) => input.amount > 0)
+    .map((input) => {
+      const account = accounts.find(
+        (candidate) => candidate.code === input.accountCode
+      );
+      const creditNormal = account?.normalSide === 'credit';
+      return {
+        accountCode: input.accountCode,
+        debit: creditNormal ? 0 : input.amount,
+        credit: creditNormal ? input.amount : 0,
+        memo: 'Opening balance migration',
+      };
+    });
+}
+
+export function validateOpeningBalanceDocument(
+  data: WorkspaceData,
+  document: Pick<AccountingDocument, 'type' | 'entries'>
+): string[] {
+  if (document.type !== 'openingBalance') return [];
+  const errors: string[] = [];
+  const categories = new Map(
+    data.accounts.map((account) => [account.code, account.category])
+  );
+  const operational = document.entries.filter((entry) => {
+    const category = categories.get(entry.accountCode);
+    return category === 'revenue' || category === 'expense';
+  });
+  if (operational.length > 0) {
+    errors.push(
+      `Opening balances can only post to balance-sheet accounts; ${[
+        ...new Set(operational.map((entry) => entry.accountCode)),
+      ].join(', ')} ${operational.length === 1 ? 'is' : 'are'} operational.`
+    );
+  }
+  if (document.entries.length < 2) {
+    errors.push('Opening balances need at least two posting lines.');
+  }
+  return [...new Set(errors)];
+}
+
 export function validateVatSettlementDocument(
   data: WorkspaceData,
   document: Pick<AccountingDocument, 'type' | 'date' | 'entries'>,

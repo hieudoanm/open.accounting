@@ -71,6 +71,12 @@
   stay meaningful after closing, and a self-balancing balance sheet with
   unclosed current earnings presented inside equity
 
+- Opening-balance migration: a guided assistant that captures balance-sheet
+  opening positions in account-normal directions with live debit/credit
+  balancing, posting through an approval-controlled opening-balance document
+  restricted to non-operational accounts, plus seed alignment so the ledger
+  matches the inventory and fixed-asset registers
+
 ## Next
 
 1. Relational storage if the portable JSON model outgrows a single document

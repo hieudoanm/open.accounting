@@ -1493,4 +1493,39 @@ describe('useAccounting workspace operations', () => {
       )?.status
     ).toBe('approved');
   });
+  it('queues and approves a VAT payment that settles the payable balance', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    let documentId = '';
+    act(() => {
+      documentId = result.current.createVatPaymentDocument();
+    });
+    const document = result.current.data.documents.find(
+      (candidate) => candidate.id === documentId
+    );
+    expect(document).toMatchObject({
+      type: 'payment',
+      status: 'pendingApproval',
+    });
+    const debit = document!.entries
+      .filter((entry) => entry.accountCode === '3331')
+      .reduce((total, entry) => total + entry.debit, 0);
+    expect(debit).toBeGreaterThan(0);
+    expect(document!.entries).toHaveLength(2);
+
+    act(() => {
+      result.current.transitionDocument(documentId, 'approved');
+    });
+    expect(
+      result.current.data.documents.find(
+        (candidate) => candidate.id === documentId
+      )?.status
+    ).toBe('approved');
+
+    // payable fully settled: no further payment can be created
+    expect(() => result.current.createVatPaymentDocument()).toThrow(
+      'no outstanding output VAT payable'
+    );
+  });
 });

@@ -28,6 +28,7 @@ import {
 } from 'react-icons/pi';
 
 import {
+  accountLedgerPosition,
   accumulatedDepreciation,
   bankReconciliationRows,
   bankReconciliationSummary,
@@ -2389,6 +2390,58 @@ function IncomeClosingCard({
   );
 }
 
+function VatPaymentCard({
+  data,
+  onQueue,
+}: {
+  data: WorkspaceData;
+  onQueue: () => void;
+}) {
+  const payable = Math.max(0, accountLedgerPosition(data, '3331').balance);
+  const pending = data.documents.find(
+    (document) =>
+      document.type === 'payment' &&
+      document.entries.some(
+        (entry) => entry.accountCode === '3331' && entry.debit > 0
+      ) &&
+      (document.status === 'draft' || document.status === 'pendingApproval')
+  );
+  return (
+    <Card className="mt-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black">
+            VAT payment to the tax authority
+          </h2>
+          <p className="text-base-content/50 mt-1 text-sm">
+            Settle the outstanding output VAT payable (3331) from the bank
+            account. Approval posts the payment and closes the tax loop.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-sm">
+            Outstanding{' '}
+            <span className="font-mono font-black">{formatVnd(payable)}</span>
+          </span>
+          {pending ? (
+            <span className="badge badge-warning">
+              {pending.number} awaiting approval
+            </span>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-neutral btn-sm"
+              disabled={payable <= 0}
+              onClick={onQueue}>
+              <PiFilePlus /> Queue VAT payment
+            </button>
+          )}
+        </div>
+      </div>
+    </Card>
+  );
+}
+
 function VatSettlementCard({
   data,
   onQueue,
@@ -3007,6 +3060,15 @@ export default function AccountingApp() {
     }
   };
 
+  const queueVatPayment = () => {
+    try {
+      accounting.createVatPaymentDocument();
+      setActiveModule('approvals');
+    } catch (cause) {
+      showError(cause, 'Could not create the VAT payment document.');
+    }
+  };
+
   const autoMatchBank = () => {
     try {
       accounting.autoMatchBankStatementLines();
@@ -3456,6 +3518,7 @@ export default function AccountingApp() {
           />
         </div>
         <VatSettlementCard data={data} onQueue={queueVatSettlement} />
+        <VatPaymentCard data={data} onQueue={queueVatPayment} />
         <Card className="mt-4">
           <h2 className="text-lg font-black">VAT control notes</h2>
           <p className="text-base-content/55 mt-2 text-sm">

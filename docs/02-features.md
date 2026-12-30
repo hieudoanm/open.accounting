@@ -41,6 +41,8 @@ Implemented local-first slices:
   write-offs that derecognize accumulated depreciation and net book value
 - monthly VAT settlement documents that offset ledger-verified input VAT
   against output VAT through the approval workflow
+- guided VAT payment documents that settle outstanding output VAT payable from
+  the bank with balance-capped validation, closing the tax loop
 - general-ledger drill-down from the trial balance with chronological postings,
   running balances in account-normal direction and document-detail navigation
 - monthly income-closing documents that transfer revenue and expense balances

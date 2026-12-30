@@ -22,7 +22,8 @@ Desktop-first workspace layout inside the Tauri shell.
   state and a queueing action
 - Tax exposes a period-end VAT settlement card with ledger balances, settleable
   amount, current-period document state and a queueing action that hands the
-  settlement to the approval queue
+  settlement to the approval queue, plus a VAT payment card with the
+  outstanding payable balance, pending-payment state and a queueing action
 - Master data exposes per-party account statements as inline drill-down cards
   with control-account postings, running balances and document-detail
   navigation

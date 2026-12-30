@@ -23,8 +23,11 @@ import {
   assetDisposalEntries,
   incomeClosingEntries,
   openingBalanceEntries,
+  accountLedgerPosition,
   validateIncomeClosingDocument,
   validateOpeningBalanceDocument,
+  validateVatPaymentDocument,
+  vatPaymentEntries,
   validateVatSettlementDocument,
   vatSettlementAmounts,
   vatSettlementEntries,
@@ -107,6 +110,7 @@ export interface AccountingState {
   createAssetDisposalDocument: (assetId: string) => string;
   createVatSettlementDocument: () => string;
   createIncomeClosingDocument: () => string;
+  createVatPaymentDocument: () => string;
   createOpeningBalanceDocument: (input: {
     date: string;
     description: string;
@@ -540,6 +544,39 @@ export function useAccounting(): AccountingState {
     return document.id;
   }, [data]);
 
+  const createVatPaymentDocument = useCallback(() => {
+    const payable = Math.max(0, accountLedgerPosition(data, '3331').balance);
+    if (payable <= 0) {
+      throw new Error('There is no outstanding output VAT payable to settle.');
+    }
+    const now = new Date().toISOString();
+    const date = now.slice(0, 10);
+    const document: AccountingDocument = {
+      id: makeId('doc'),
+      type: 'payment',
+      number: `VP-${date.replaceAll('-', '')}`,
+      date,
+      description: 'VAT payable settlement to the tax authority',
+      status: 'pendingApproval',
+      eInvoiceState: 'notApplicable',
+      createdAt: now,
+      entries: vatPaymentEntries(payable).map((entry) => ({
+        ...entry,
+        id: makeId('entry'),
+      })),
+    };
+    const errors = [
+      ...validateDocument(document, data.accounts),
+      ...validateVatPaymentDocument(data, document),
+    ];
+    if (errors.length > 0) throw new Error(errors.join(' '));
+    setData((current) => ({
+      ...current,
+      documents: [document, ...current.documents],
+    }));
+    return document.id;
+  }, [data]);
+
   const createOpeningBalanceDocument = useCallback(
     (input: {
       date: string;
@@ -832,6 +869,10 @@ export function useAccounting(): AccountingState {
         );
         if (openingBalanceErrors.length > 0) {
           throw new Error(openingBalanceErrors.join(' '));
+        }
+        const vatPaymentErrors = validateVatPaymentDocument(data, document);
+        if (vatPaymentErrors.length > 0) {
+          throw new Error(vatPaymentErrors.join(' '));
         }
         applyInventoryMovement(data, document);
       }
@@ -1168,6 +1209,7 @@ export function useAccounting(): AccountingState {
     createDepreciationDocument,
     createVatSettlementDocument,
     createIncomeClosingDocument,
+    createVatPaymentDocument,
     createOpeningBalanceDocument,
     saveFixedAsset,
     createAssetDisposalDocument,

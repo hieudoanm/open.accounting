@@ -2234,6 +2234,57 @@ export function vatSettlementEntries(amount: number): Omit<Entry, 'id'>[] {
   ];
 }
 
+export function vatPaymentEntries(amount: number): Omit<Entry, 'id'>[] {
+  return [
+    {
+      accountCode: '3331',
+      debit: amount,
+      credit: 0,
+      memo: 'VAT payable settled to the tax authority',
+    },
+    {
+      accountCode: '112',
+      debit: 0,
+      credit: amount,
+      memo: 'Bank payment for VAT liability',
+    },
+  ];
+}
+
+export function validateVatPaymentDocument(
+  data: WorkspaceData,
+  document: Pick<AccountingDocument, 'type' | 'entries'>
+): string[] {
+  const vatDebit = document.entries.find(
+    (entry) => entry.accountCode === '3331' && entry.debit > 0
+  );
+  if (!vatDebit || document.type !== 'payment') return [];
+  const errors: string[] = [];
+  const payable = Math.max(0, accountLedgerPosition(data, '3331').balance);
+  if (payable <= 0) {
+    errors.push('There is no outstanding output VAT payable to settle.');
+  }
+  if (vatDebit.debit > payable) {
+    errors.push(
+      `VAT payment of ${formatVnd(vatDebit.debit)} exceeds the outstanding payable balance of ${formatVnd(payable)}; the document is stale or misstated.`
+    );
+  }
+  const cashCredit = document.entries.find(
+    (entry) =>
+      (entry.accountCode === '111' || entry.accountCode === '112') &&
+      entry.credit > 0
+  );
+  if (!cashCredit || cashCredit.credit !== vatDebit.debit) {
+    errors.push(
+      'VAT payments must credit a cash or bank account by exactly the settled amount.'
+    );
+  }
+  if (document.entries.length !== 2) {
+    errors.push('VAT payment documents cannot contain additional postings.');
+  }
+  return [...new Set(errors)];
+}
+
 export function incomeClosingAmounts(data: WorkspaceData): {
   revenueAccounts: BalanceSheetSection[];
   expenseAccounts: BalanceSheetSection[];

@@ -25,6 +25,8 @@ Implemented first slice:
   disposal write-off journals (214/811 against 211)
 - monthly VAT settlement documents offsetting ledger-verified input VAT (33311)
   against output VAT (3331) with duplicate-period and staleness validation
+- guided VAT payment documents settling outstanding output VAT payable (3331)
+  from bank/cash with balance-capped, exact-pairing validation
 - trial-balance drill-down into per-account general ledgers with running
   balances and document-detail navigation
 - monthly income-closing documents transferring revenue/expense balances into

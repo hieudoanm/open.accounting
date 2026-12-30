@@ -76,6 +76,12 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant paying tax liabilities
+
+> As an accountant, I want to settle outstanding VAT payable to the tax
+> authority through a guided payment document, so that the tax position moves
+> from invoice to settlement to payment without manual journal guesswork.
+
 ## Accountant reading periodic statements
 
 > As an accountant, I want to scope the income statement, trial balance and

@@ -46,6 +46,8 @@ import {
   balanceSheet,
   openingBalanceEntries,
   partyStatement,
+  validateVatPaymentDocument,
+  vatPaymentEntries,
   validateOpeningBalanceDocument,
   incomeClosingAmounts,
   incomeClosingEntries,
@@ -2444,6 +2446,109 @@ describe('workspace format', () => {
       const rows = generalLedger(data, '112');
       expect(rows.every((row) => row.documentType !== 'opening')).toBe(true);
       expect(rows.length).toBeGreaterThan(0);
+    });
+  });
+  describe('VAT payments', () => {
+    it('builds payment entries settling the payable through the bank', () => {
+      const entries = vatPaymentEntries(80000000);
+      expect(entries).toHaveLength(2);
+      expect(entries[0]).toMatchObject({
+        accountCode: '3331',
+        debit: 80000000,
+        credit: 0,
+      });
+      expect(entries[1]).toMatchObject({
+        accountCode: '112',
+        debit: 0,
+        credit: 80000000,
+      });
+    });
+
+    it('validates amount caps, cash pairing and posting shape', () => {
+      const data = createSeedWorkspace();
+      const payable = Math.max(0, accountLedgerPosition(data, '3331').balance);
+      expect(payable).toBeGreaterThan(0);
+
+      const valid = {
+        type: 'payment' as const,
+        entries: vatPaymentEntries(payable).map((entry, index) => ({
+          ...entry,
+          id: `entry-${index}`,
+        })),
+      };
+      expect(validateVatPaymentDocument(data, valid)).toEqual([]);
+
+      const excessive = {
+        type: 'payment' as const,
+        entries: vatPaymentEntries(payable + 1).map((entry, index) => ({
+          ...entry,
+          id: `entry-${index}`,
+        })),
+      };
+      expect(
+        validateVatPaymentDocument(data, excessive).some((error) =>
+          error.includes('exceeds the outstanding payable')
+        )
+      ).toBe(true);
+
+      const wrongCash = {
+        type: 'payment' as const,
+        entries: valid.entries.map((entry, index) =>
+          index === 1 ? { ...entry, credit: entry.credit - 1 } : entry
+        ),
+      };
+      expect(
+        validateVatPaymentDocument(data, wrongCash).some((error) =>
+          error.includes('exactly the settled amount')
+        )
+      ).toBe(true);
+
+      const extra = {
+        type: 'payment' as const,
+        entries: [
+          ...valid.entries,
+          { id: 'extra', accountCode: '642', debit: 1, credit: 0, memo: '' },
+        ],
+      };
+      expect(
+        validateVatPaymentDocument(data, extra).some((error) =>
+          error.includes('additional postings')
+        )
+      ).toBe(true);
+
+      // non-payment types and non-VAT payments are out of scope
+      expect(
+        validateVatPaymentDocument(data, {
+          type: 'journal' as never,
+          entries: valid.entries,
+        })
+      ).toEqual([]);
+      expect(
+        validateVatPaymentDocument(data, {
+          type: 'payment' as const,
+          entries: [
+            { id: 'a', accountCode: '642', debit: 100, credit: 0, memo: '' },
+            { id: 'b', accountCode: '112', debit: 0, credit: 100, memo: '' },
+          ],
+        })
+      ).toEqual([]);
+    });
+
+    it('refuses payment when no payable balance is outstanding', () => {
+      const data = createSeedWorkspace();
+      const empty = { ...data, documents: [] as typeof data.documents };
+      const document = {
+        type: 'payment' as const,
+        entries: vatPaymentEntries(100).map((entry, index) => ({
+          ...entry,
+          id: `entry-${index}`,
+        })),
+      };
+      expect(
+        validateVatPaymentDocument(empty, document).some((error) =>
+          error.includes('no outstanding output VAT')
+        )
+      ).toBe(true);
     });
   });
 });

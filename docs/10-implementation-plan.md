@@ -87,6 +87,11 @@
   balance as of period end, and carrying opening balances forward in
   general-ledger drill-downs with non-navigable opening rows
 
+- VAT payment loop: guided settlement of outstanding output VAT payable (3331)
+  from the bank account through approval-controlled payment documents, with
+  balance-capped amounts, exact cash-pairing validation and staleness
+  protection, closing the invoice-to-settlement-to-payment tax cycle
+
 ## Next
 
 1. Relational storage if the portable JSON model outgrows a single document

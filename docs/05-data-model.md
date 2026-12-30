@@ -71,6 +71,9 @@ key is versioned for future migrations.
 - At most one non-cancelled VAT settlement document may exist per month; its
   postings must exactly offset the smaller of the deductible input VAT (33311)
   and output VAT payable (3331) ledger balances, revalidated at approval time
+- Payment documents debiting output VAT payable (3331) must credit a cash or
+  bank account by exactly the settled amount, may not exceed the outstanding
+  payable balance at approval time, and cannot carry additional postings
 - At most one non-cancelled income-closing document may exist per month; its
   postings must exactly transfer current revenue and expense ledger balances
   into retained earnings (421), revalidated at approval time, and closing with

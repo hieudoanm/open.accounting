@@ -77,6 +77,11 @@
   restricted to non-operational accounts, plus seed alignment so the ledger
   matches the inventory and fixed-asset registers
 
+- Customer/supplier account statements: per-party control-account ledgers
+  (131/331) drilled from the master-data registers, with chronological
+  postings, direction-aware running balances, closing badges and
+  document-detail navigation
+
 ## Next
 
 1. Relational storage if the portable JSON model outgrows a single document

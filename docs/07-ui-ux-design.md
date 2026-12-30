@@ -20,6 +20,9 @@ Desktop-first workspace layout inside the Tauri shell.
 - Tax exposes a period-end VAT settlement card with ledger balances, settleable
   amount, current-period document state and a queueing action that hands the
   settlement to the approval queue
+- Master data exposes per-party account statements as inline drill-down cards
+  with control-account postings, running balances and document-detail
+  navigation
 - Settings expose an opening-balance assistant listing balance-sheet accounts
   with normal-direction inputs, live debit/credit totals and a balance gate on
   submission

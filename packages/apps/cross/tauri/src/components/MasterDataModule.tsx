@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
+  PiFileText,
   PiPackage,
   PiPencilSimple,
   PiPlus,
@@ -11,8 +12,9 @@ import {
   PiX,
 } from 'react-icons/pi';
 
-import { formatVnd } from '@/lib/accounting';
+import { formatVnd, partyStatement } from '@/lib/accounting';
 import type { AccountingState } from '@/lib/useAccounting';
+import { DOCUMENT_TYPE_LABELS } from '@/lib/types';
 import type { Item, Party, Warehouse, WorkspaceData } from '@/lib/types';
 
 type EditorState =
@@ -271,14 +273,117 @@ function EditorModal({
   );
 }
 
+function PartyStatementCard({
+  data,
+  partyId,
+  onClose,
+  onViewDocument,
+}: {
+  data: WorkspaceData;
+  partyId: string;
+  onClose: () => void;
+  onViewDocument?: (documentId: string) => void;
+}) {
+  const statement = partyStatement(data, partyId);
+  if (!statement) return null;
+  const direction =
+    statement.party.role === 'customer' ? 'receivable' : 'payable';
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-lg font-black">
+            <PiFileText /> {statement.party.name} — account statement
+          </h2>
+          <p className="text-base-content/50 mt-1 text-sm">
+            Approved postings to {statement.controlAccountCode}{' '}
+            {direction === 'receivable'
+              ? 'trade receivables'
+              : 'trade payables'}{' '}
+            in chronological order; positive balances are{' '}
+            {direction === 'receivable'
+              ? 'amounts the customer owes'
+              : 'amounts owed to the supplier'}
+            .
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="badge badge-outline font-mono">
+            closing {formatVnd(statement.closingBalance)}
+          </span>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs"
+            onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+      {statement.rows.length === 0 ? (
+        <div className="border-base-300 text-base-content/55 rounded-xl border border-dashed px-4 py-6 text-center text-sm">
+          No approved control-account postings for this party yet.
+        </div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="table-sm table whitespace-nowrap">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Document</th>
+                <th>Description</th>
+                <th className="text-right">Debit</th>
+                <th className="text-right">Credit</th>
+                <th className="text-right">Balance</th>
+              </tr>
+            </thead>
+            <tbody>
+              {statement.rows.map((row) => (
+                <tr
+                  key={row.documentId}
+                  className={
+                    onViewDocument ? 'hover cursor-pointer' : undefined
+                  }
+                  onClick={() => onViewDocument?.(row.documentId)}>
+                  <td className="font-mono">{row.date}</td>
+                  <td>
+                    <span className="font-mono font-bold">
+                      {row.documentNumber}
+                    </span>{' '}
+                    <span className="badge badge-ghost badge-xs">
+                      {DOCUMENT_TYPE_LABELS[row.documentType]}
+                    </span>
+                  </td>
+                  <td className="max-w-md truncate">{row.description}</td>
+                  <td className="text-right font-mono">
+                    {row.debit > 0 ? formatVnd(row.debit) : '—'}
+                  </td>
+                  <td className="text-right font-mono">
+                    {row.credit > 0 ? formatVnd(row.credit) : '—'}
+                  </td>
+                  <td className="text-right font-mono font-bold">
+                    {formatVnd(row.balance)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default function MasterDataModule({
   data,
   accounting,
+  onViewDocument,
 }: {
   data: WorkspaceData;
   accounting: AccountingState;
+  onViewDocument?: (documentId: string) => void;
 }) {
   const [editor, setEditor] = useState<EditorState>(null);
+  const [statementPartyId, setStatementPartyId] = useState<string | null>(null);
   const [partyFilter, setPartyFilter] = useState<
     'all' | 'customer' | 'supplier'
   >('all');
@@ -361,7 +466,18 @@ export default function MasterDataModule({
                         {party.riskLevel}
                       </span>
                     </td>
-                    <td className="text-right">
+                    <td className="text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        aria-label={`Statement for ${party.name}`}
+                        onClick={() =>
+                          setStatementPartyId((current) =>
+                            current === party.id ? null : party.id
+                          )
+                        }>
+                        <PiFileText /> Statement
+                      </button>
                       <button
                         type="button"
                         className="btn btn-ghost btn-xs"
@@ -377,6 +493,15 @@ export default function MasterDataModule({
           </div>
         )}
       </Card>
+
+      {statementPartyId ? (
+        <PartyStatementCard
+          data={data}
+          partyId={statementPartyId}
+          onClose={() => setStatementPartyId(null)}
+          onViewDocument={onViewDocument}
+        />
+      ) : null}
 
       <Card>
         <div className="flex flex-wrap items-center gap-2">

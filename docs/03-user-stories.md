@@ -76,6 +76,13 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant reviewing party balances
+
+> As an accountant, I want to open any customer or supplier account statement
+> from the master-data register and trace every movement back to its source
+> document, so that receivable and payable positions are explainable without
+> exporting data.
+
 ## Accountant migrating opening balances
 
 > As an accountant adopting the app mid-year, I want to enter my prior system's

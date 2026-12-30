@@ -72,6 +72,7 @@ import {
 import MasterDataModule from '@/components/MasterDataModule';
 import WorkspaceManagerCard from '@/components/WorkspaceManagerCard';
 import { useAccounting } from '@/lib/useAccounting';
+import { DOCUMENT_TYPE_LABELS } from '@/lib/types';
 import type {
   AccountingDocument,
   DocumentInput,
@@ -113,22 +114,6 @@ const MODULES: Array<{ id: ModuleId; label: string; icon: typeof PiGauge }> = [
   { id: 'masterData', label: 'Master data', icon: PiDatabase },
   { id: 'settings', label: 'Settings', icon: PiArrowCounterClockwise },
 ];
-
-const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
-  receipt: 'Receipt',
-  payment: 'Payment',
-  purchaseInvoice: 'Purchase invoice',
-  salesInvoice: 'Sales invoice',
-  inventoryAdjustment: 'Inventory adjustment',
-  inventoryTransfer: 'Inventory transfer',
-  invoiceAdjustment: 'E-invoice adjustment',
-  invoiceCancellation: 'E-invoice cancellation',
-  assetDisposal: 'Asset disposal',
-  vatSettlement: 'VAT settlement',
-  incomeClosing: 'Income closing',
-  openingBalance: 'Opening balance',
-  journal: 'Manual journal',
-};
 
 function cx(...classes: Array<string | false | undefined>): string {
   return classes.filter(Boolean).join(' ');
@@ -3566,7 +3551,13 @@ export default function AccountingApp() {
       <ReviewWorkspaceCard data={data} onViewDocument={setSelectedDocumentId} />
     );
   } else if (activeModule === 'masterData') {
-    content = <MasterDataModule data={data} accounting={accounting} />;
+    content = (
+      <MasterDataModule
+        data={data}
+        accounting={accounting}
+        onViewDocument={setSelectedDocumentId}
+      />
+    );
   } else {
     content = (
       <div className="grid gap-4 lg:grid-cols-2">

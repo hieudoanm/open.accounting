@@ -2108,6 +2108,69 @@ export function accountLedgerPosition(
   return { ...totals, balance };
 }
 
+export interface PartyStatementRow {
+  documentId: string;
+  documentNumber: string;
+  documentType: DocumentType;
+  date: string;
+  description: string;
+  debit: number;
+  credit: number;
+  balance: number;
+}
+
+export interface PartyStatement {
+  party: Party;
+  controlAccountCode: string;
+  rows: PartyStatementRow[];
+  closingBalance: number;
+}
+
+export function partyStatement(
+  data: WorkspaceData,
+  partyId: string
+): PartyStatement | null {
+  const party = data.parties.find((candidate) => candidate.id === partyId);
+  if (!party) return null;
+  const controlAccountCode = party.role === 'customer' ? '131' : '331';
+  const creditNormal = party.role === 'supplier';
+  const rows: PartyStatementRow[] = [];
+  let balance = 0;
+  const sorted = [...approvedDocuments(data)].sort((left, right) => {
+    const byDate = left.date.localeCompare(right.date);
+    if (byDate !== 0) return byDate;
+    return left.createdAt.localeCompare(right.createdAt);
+  });
+  for (const document of sorted) {
+    if (document.partyId !== partyId) continue;
+    const controlEntries = document.entries.filter(
+      (entry) => entry.accountCode === controlAccountCode
+    );
+    if (controlEntries.length === 0) continue;
+    const debit = controlEntries.reduce(
+      (total, entry) => total + entry.debit,
+      0
+    );
+    const credit = controlEntries.reduce(
+      (total, entry) => total + entry.credit,
+      0
+    );
+    const net = debit - credit;
+    balance += creditNormal ? -net : net;
+    rows.push({
+      documentId: document.id,
+      documentNumber: document.number,
+      documentType: document.type,
+      date: document.date,
+      description: document.description,
+      debit,
+      credit,
+      balance,
+    });
+  }
+  return { party, controlAccountCode, rows, closingBalance: balance + 0 };
+}
+
 export function vatSettlementAmounts(data: WorkspaceData): {
   inputVatBalance: number;
   outputVatBalance: number;

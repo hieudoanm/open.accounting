@@ -170,3 +170,19 @@ export interface DocumentInput {
   correctionDirection?: InvoiceCorrectionDirection;
   entries: Entry[];
 }
+
+export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
+  receipt: 'Receipt',
+  payment: 'Payment',
+  purchaseInvoice: 'Purchase invoice',
+  salesInvoice: 'Sales invoice',
+  inventoryAdjustment: 'Inventory adjustment',
+  inventoryTransfer: 'Inventory transfer',
+  invoiceAdjustment: 'E-invoice adjustment',
+  invoiceCancellation: 'E-invoice cancellation',
+  assetDisposal: 'Asset disposal',
+  vatSettlement: 'VAT settlement',
+  incomeClosing: 'Income closing',
+  openingBalance: 'Opening balance',
+  journal: 'Manual journal',
+};

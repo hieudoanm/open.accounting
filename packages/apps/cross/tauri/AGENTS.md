@@ -34,6 +34,8 @@ Implemented first slice:
 - opening-balance migration documents restricted to balance-sheet accounts, with
   a guided normal-direction assistant in Settings; the demo seed's opening
   document aligns the ledger with inventory/fixed-asset registers
+- per-party customer/supplier account statements (131/331 control ledgers)
+  drilled from the master-data registers with document-detail navigation
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

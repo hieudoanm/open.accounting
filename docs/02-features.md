@@ -50,6 +50,8 @@ Implemented local-first slices:
   equity until closing moves them into retained earnings
 - opening-balance migration with a guided account-normal assistant and
   approval-controlled documents restricted to balance-sheet accounts
+- customer/supplier account statements drilling from master data into
+  per-party control-account ledgers with running balances
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

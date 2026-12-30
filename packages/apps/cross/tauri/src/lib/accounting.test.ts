@@ -45,6 +45,7 @@ import {
   validateAssetDisposalDocument,
   balanceSheet,
   openingBalanceEntries,
+  partyStatement,
   validateOpeningBalanceDocument,
   incomeClosingAmounts,
   incomeClosingEntries,
@@ -2310,6 +2311,69 @@ describe('workspace format', () => {
       );
       const depreciation = sheet.assets.find((row) => row.code === '214');
       expect(depreciation?.amount).toBeLessThan(0);
+    });
+  });
+  describe('party statements', () => {
+    it('builds customer statements on receivables with running balances', () => {
+      const data = createSeedWorkspace();
+      const statement = partyStatement(data, 'customer-1');
+      expect(statement).not.toBeNull();
+      expect(statement!.controlAccountCode).toBe('131');
+      expect(statement!.rows.length).toBeGreaterThan(1);
+
+      for (let index = 1; index < statement!.rows.length; index += 1) {
+        expect(
+          statement!.rows[index].date.localeCompare(
+            statement!.rows[index - 1].date
+          )
+        ).toBeGreaterThanOrEqual(0);
+      }
+      let balance = 0;
+      for (const row of statement!.rows) {
+        balance += row.debit - row.credit;
+        expect(row.balance).toBe(balance);
+      }
+      expect(statement!.closingBalance).toBe(balance);
+      expect(
+        statement!.rows.every((row) => row.debit > 0 || row.credit > 0)
+      ).toBe(true);
+    });
+
+    it('builds supplier statements on payables in credit direction', () => {
+      const data = createSeedWorkspace();
+      const statement = partyStatement(data, 'supplier-1');
+      expect(statement).not.toBeNull();
+      expect(statement!.controlAccountCode).toBe('331');
+      if (statement!.rows.length > 0) {
+        let balance = 0;
+        for (const row of statement!.rows) {
+          balance += row.credit - row.debit;
+          expect(row.balance).toBe(balance);
+        }
+      }
+    });
+
+    it('excludes other parties, pending documents and non-control entries', () => {
+      const data = createSeedWorkspace();
+      const statement = partyStatement(data, 'customer-2');
+      const otherDocuments = new Set(
+        data.documents
+          .filter((document) => document.partyId !== 'customer-2')
+          .map((document) => document.id)
+      );
+      expect(
+        statement!.rows.every((row) => !otherDocuments.has(row.documentId))
+      ).toBe(true);
+
+      const allPending = {
+        ...data,
+        documents: data.documents.map((document) => ({
+          ...document,
+          status: 'pendingApproval' as const,
+        })),
+      };
+      expect(partyStatement(allPending, 'customer-1')!.rows).toEqual([]);
+      expect(partyStatement(data, 'missing-party')).toBeNull();
     });
   });
 });

@@ -36,6 +36,9 @@ Implemented first slice:
   document aligns the ledger with inventory/fixed-asset registers
 - per-party customer/supplier account statements (131/331 control ledgers)
   drilled from the master-data registers with document-detail navigation
+- period-filtered reporting: monthly scoping for income statements,
+  as-of-period-end trial balances and opening-balance carry-forward in general
+  ledger drill-downs
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

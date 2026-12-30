@@ -134,9 +134,31 @@ export function approvedDocuments(data: WorkspaceData): AccountingDocument[] {
   return data.documents.filter((document) => document.status === 'approved');
 }
 
-export function trialBalance(data: WorkspaceData): TrialBalanceRow[] {
+export interface ReportPeriod {
+  from: string;
+  to: string;
+}
+
+export function periodDocuments(
+  data: WorkspaceData,
+  period?: ReportPeriod
+): AccountingDocument[] {
+  const documents = approvedDocuments(data);
+  if (!period) return documents;
+  return documents.filter(
+    (document) => document.date >= period.from && document.date <= period.to
+  );
+}
+
+export function trialBalance(
+  data: WorkspaceData,
+  period?: ReportPeriod
+): TrialBalanceRow[] {
   const totals = new Map<string, { debit: number; credit: number }>();
-  for (const document of approvedDocuments(data)) {
+  const documents = period
+    ? approvedDocuments(data).filter((document) => document.date <= period.to)
+    : approvedDocuments(data);
+  for (const document of documents) {
     for (const entry of document.entries) {
       const current = totals.get(entry.accountCode) ?? { debit: 0, credit: 0 };
       current.debit += entry.debit;
@@ -170,10 +192,11 @@ export function trialBalanceTotals(rows: TrialBalanceRow[]): {
 }
 
 export function operationalAccountNet(
-  data: WorkspaceData
+  data: WorkspaceData,
+  period?: ReportPeriod
 ): Map<string, number> {
   const totals = new Map<string, number>();
-  for (const document of approvedDocuments(data)) {
+  for (const document of periodDocuments(data, period)) {
     if (document.type === 'incomeClosing') continue;
     for (const entry of document.entries) {
       totals.set(
@@ -185,8 +208,11 @@ export function operationalAccountNet(
   return totals;
 }
 
-export function incomeStatement(data: WorkspaceData): IncomeStatement {
-  const net = operationalAccountNet(data);
+export function incomeStatement(
+  data: WorkspaceData,
+  period?: ReportPeriod
+): IncomeStatement {
+  const net = operationalAccountNet(data, period);
   let revenue = 0;
   let expenses = 0;
   for (const account of data.accounts) {
@@ -194,12 +220,12 @@ export function incomeStatement(data: WorkspaceData): IncomeStatement {
     if (account.category === 'revenue') revenue += -value;
     if (account.category === 'expense') expenses += value;
   }
-  const outputVat = -(net.get('3331') ?? 0);
+  const outputVat = -(net.get('3331') ?? 0) + 0;
   return {
-    revenue,
-    expenses,
+    revenue: revenue + 0,
+    expenses: expenses + 0,
     outputVat,
-    profitBeforeTax: revenue - expenses,
+    profitBeforeTax: revenue - expenses + 0,
   };
 }
 
@@ -2437,7 +2463,7 @@ export function validateVatSettlementDocument(
 export interface GeneralLedgerRow {
   documentId: string;
   documentNumber: string;
-  documentType: DocumentType;
+  documentType: DocumentType | 'opening';
   date: string;
   description: string;
   memo: string;
@@ -2448,24 +2474,49 @@ export interface GeneralLedgerRow {
 
 export function generalLedger(
   data: WorkspaceData,
-  accountCode: string
+  accountCode: string,
+  period?: ReportPeriod
 ): GeneralLedgerRow[] {
   const account = data.accounts.find(
     (candidate) => candidate.code === accountCode
   );
   if (!account) return [];
   const rows: GeneralLedgerRow[] = [];
+  const direction = account.normalSide === 'credit' ? -1 : 1;
   let balance = 0;
   const sorted = [...approvedDocuments(data)].sort((left, right) => {
     const byDate = left.date.localeCompare(right.date);
     if (byDate !== 0) return byDate;
     return left.createdAt.localeCompare(right.createdAt);
   });
+  if (period) {
+    for (const document of sorted) {
+      if (document.date >= period.from) break;
+      for (const entry of document.entries) {
+        if (entry.accountCode !== accountCode) continue;
+        balance += direction * (entry.debit - entry.credit);
+      }
+    }
+    rows.push({
+      documentId: '',
+      documentNumber: '—',
+      documentType: 'opening',
+      date: period.from,
+      description: 'Opening balance carried forward',
+      memo: '',
+      debit: 0,
+      credit: 0,
+      balance,
+    });
+  }
   for (const document of sorted) {
+    if (period && (document.date < period.from || document.date > period.to)) {
+      continue;
+    }
     for (const entry of document.entries) {
       if (entry.accountCode !== accountCode) continue;
       const net = entry.debit - entry.credit;
-      balance += account.normalSide === 'credit' ? -net : net;
+      balance += direction * net;
       rows.push({
         documentId: document.id,
         documentNumber: document.number,

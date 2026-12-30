@@ -122,6 +122,11 @@ try {
     .first()
     .click();
   await save('26-general-ledger.png');
+  await page.locator('input#report-period').fill('2026-12');
+  await page.waitForTimeout(300);
+  await save('30-period-reporting.png');
+  await page.locator('input#report-period').fill('');
+  await page.waitForTimeout(300);
   await page.getByRole('button', { name: 'Close ledger' }).click();
   await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   await page.waitForTimeout(200);

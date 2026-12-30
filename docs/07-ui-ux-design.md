@@ -11,6 +11,9 @@ Desktop-first workspace layout inside the Tauri shell.
   cash-flow summary surfaces
 - Receipt/payment entry can allocate cash movements to open approved invoices
   and pre-fills the appropriate receivable/payable control accounts
+- Reports expose a monthly period selector that scopes the income statement,
+  presents the trial balance as of period end and prepends non-navigable
+  opening-balance rows to period general ledgers
 - Reports expose trial-balance rows as drill-down targets opening a per-account
   general ledger with running balances; ledger rows open the source document
   detail

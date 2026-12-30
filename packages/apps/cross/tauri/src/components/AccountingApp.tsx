@@ -2484,9 +2484,19 @@ function Reports({
   onViewDocument: (documentId: string) => void;
   onQueueClosing: () => void;
 }) {
-  const rows = trialBalance(data);
+  const [periodMonth, setPeriodMonth] = useState('');
+  const period = useMemo(() => {
+    if (!periodMonth) return undefined;
+    const [year, month] = periodMonth.split('-').map(Number);
+    const lastDay = new Date(year, month, 0).getDate();
+    return {
+      from: `${periodMonth}-01`,
+      to: `${periodMonth}-${String(lastDay).padStart(2, '0')}`,
+    };
+  }, [periodMonth]);
+  const rows = trialBalance(data, period);
   const totals = trialBalanceTotals(rows);
-  const income = incomeStatement(data);
+  const income = incomeStatement(data, period);
   const [ledgerAccountCode, setLedgerAccountCode] = useState<string | null>(
     null
   );
@@ -2494,13 +2504,44 @@ function Reports({
     ? data.accounts.find((account) => account.code === ledgerAccountCode)
     : undefined;
   const ledgerRows = ledgerAccountCode
-    ? generalLedger(data, ledgerAccountCode)
+    ? generalLedger(data, ledgerAccountCode, period)
     : [];
   return (
     <>
+      <div className="mb-4 flex flex-wrap items-center gap-3">
+        <label className="text-sm font-semibold" htmlFor="report-period">
+          Reporting period
+        </label>
+        <input
+          id="report-period"
+          type="month"
+          className="input input-bordered input-sm"
+          value={periodMonth}
+          onChange={(event) => setPeriodMonth(event.target.value)}
+        />
+        {period ? (
+          <>
+            <span className="badge badge-neutral font-mono">
+              {period.from} → {period.to}
+            </span>
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={() => setPeriodMonth('')}>
+              All time
+            </button>
+          </>
+        ) : (
+          <span className="text-base-content/50 text-sm">
+            All approved documents; pick a month for periodic statements.
+          </span>
+        )}
+      </div>
       <div className="grid gap-4 xl:grid-cols-[1.35fr_0.65fr]">
         <Card>
-          <h2 className="text-lg font-black">Trial balance</h2>
+          <h2 className="text-lg font-black">
+            Trial balance{period ? ' (as of period end)' : ''}
+          </h2>
           <div className="mt-4 overflow-x-auto">
             <table className="table-sm table">
               <thead>
@@ -2555,7 +2596,9 @@ function Reports({
           </div>
         </Card>
         <Card>
-          <h2 className="text-lg font-black">Income statement</h2>
+          <h2 className="text-lg font-black">
+            Income statement{period ? ` — ${periodMonth}` : ''}
+          </h2>
           <dl className="mt-4 space-y-4">
             {[
               ['Revenue', income.revenue],
@@ -2620,15 +2663,21 @@ function Reports({
                   {ledgerRows.map((row, index) => (
                     <tr
                       key={`${row.documentId}-${index}`}
-                      className="hover cursor-pointer"
-                      onClick={() => onViewDocument(row.documentId)}>
+                      className={
+                        row.documentId ? 'hover cursor-pointer' : 'opacity-70'
+                      }
+                      onClick={() =>
+                        row.documentId && onViewDocument(row.documentId)
+                      }>
                       <td className="font-mono">{row.date}</td>
                       <td>
                         <span className="font-mono font-bold">
                           {row.documentNumber}
                         </span>{' '}
                         <span className="badge badge-ghost badge-xs">
-                          {DOCUMENT_TYPE_LABELS[row.documentType]}
+                          {row.documentType === 'opening'
+                            ? 'opening'
+                            : DOCUMENT_TYPE_LABELS[row.documentType]}
                         </span>
                       </td>
                       <td className="max-w-md truncate">

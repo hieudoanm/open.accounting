@@ -82,6 +82,11 @@
   postings, direction-aware running balances, closing badges and
   document-detail navigation
 
+- Period-filtered reporting: a monthly period selector scoping the income
+  statement to operational postings inside the period, presenting the trial
+  balance as of period end, and carrying opening balances forward in
+  general-ledger drill-downs with non-navigable opening rows
+
 ## Next
 
 1. Relational storage if the portable JSON model outgrows a single document

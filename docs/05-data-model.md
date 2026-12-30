@@ -75,6 +75,10 @@ key is versioned for future migrations.
   postings must exactly transfer current revenue and expense ledger balances
   into retained earnings (421), revalidated at approval time, and closing with
   negative operational balances is rejected
+- Reports are period-aware: income statements measure operational postings
+  inside the selected period, trial balances present positions as of period
+  end, and general ledgers carry pre-period opening balances forward; storage
+  itself remains period-agnostic
 - Income statements measure operational activity and exclude closing postings;
   the balance sheet presents unclosed operational net results inside equity so
   that assets always equal liabilities plus equity

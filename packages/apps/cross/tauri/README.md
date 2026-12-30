@@ -56,9 +56,9 @@ parties, items and warehouses, and JSON import/export.
 | ------------------------------------------------------ | -------------------------------------------------------------------------- |
 | ![Master data](screenshots/desktop/23-master-data.png) | ![Master data item form](screenshots/desktop/24-master-data-item-form.png) |
 
-| Party account statement                                        |
-| -------------------------------------------------------------- |
-| ![Party statement](screenshots/desktop/29-party-statement.png) |
+| Party account statement                                        | Period-filtered reporting                                    |
+| -------------------------------------------------------------- | ------------------------------------------------------------ |
+| ![Party statement](screenshots/desktop/29-party-statement.png) | ![Period reporting](screenshots/desktop/30-period-reporting.png) |
 
 | Fixed-asset register with disposal                       | New fixed-asset form                                           |
 | -------------------------------------------------------- | -------------------------------------------------------------- |

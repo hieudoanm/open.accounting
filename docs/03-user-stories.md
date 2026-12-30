@@ -76,6 +76,12 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant reading periodic statements
+
+> As an accountant, I want to scope the income statement, trial balance and
+> general ledgers to a month, so that I can compare periods and explain how
+> each period-end position emerged from opening balances and period movements.
+
 ## Accountant reviewing party balances
 
 > As an accountant, I want to open any customer or supplier account statement

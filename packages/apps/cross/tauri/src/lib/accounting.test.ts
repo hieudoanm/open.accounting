@@ -2376,4 +2376,74 @@ describe('workspace format', () => {
       expect(partyStatement(data, 'missing-party')).toBeNull();
     });
   });
+  describe('period-filtered reporting', () => {
+    const period = { from: '2026-12-01', to: '2026-12-31' };
+
+    it('filters the income statement to operational postings in the period', () => {
+      const data = createSeedWorkspace();
+      const allTime = incomeStatement(data);
+      const monthly = incomeStatement(data, period);
+      const november = incomeStatement(data, {
+        from: '2026-11-01',
+        to: '2026-11-30',
+      });
+      expect(allTime.revenue).toBeGreaterThanOrEqual(monthly.revenue);
+      expect(november.revenue).toBeGreaterThan(0);
+      expect(monthly.revenue).toBeLessThanOrEqual(allTime.revenue);
+      const empty = incomeStatement(data, {
+        from: '2020-01-01',
+        to: '2020-01-31',
+      });
+      expect(empty.revenue).toBe(0);
+      expect(empty.expenses).toBe(0);
+    });
+
+    it('computes the trial balance as of period end', () => {
+      const data = createSeedWorkspace();
+      const allTime = trialBalance(data);
+      const asOf = trialBalance(data, { from: '', to: '2026-11-30' });
+      const allTime112 = allTime.find((row) => row.account.code === '112');
+      const asOf112 = asOf.find((row) => row.account.code === '112');
+      expect(asOf112!.debit).toBeLessThanOrEqual(allTime112!.debit);
+      const prehistoric = trialBalance(data, { from: '', to: '2020-01-01' });
+      expect(
+        prehistoric.every((row) => row.debit === 0 && row.credit === 0)
+      ).toBe(true);
+    });
+
+    it('prepends an opening balance row when a period is selected', () => {
+      const data = createSeedWorkspace();
+      const rows = generalLedger(data, '112', period);
+      expect(rows[0].documentType).toBe('opening');
+      expect(rows[0].documentId).toBe('');
+      expect(rows[0].date).toBe(period.from);
+      // opening balance equals the net of all postings before the period
+      let expected = 0;
+      for (const document of approvedDocuments(data)) {
+        if (document.date >= period.from) break;
+        for (const entry of document.entries) {
+          if (entry.accountCode === '112')
+            expected += entry.debit - entry.credit;
+        }
+      }
+      expect(rows[0].balance).toBe(expected);
+
+      // subsequent rows continue the running balance and stay inside the period
+      for (const row of rows.slice(1)) {
+        expect(row.date >= period.from && row.date <= period.to).toBe(true);
+      }
+      let balance = rows[0].balance;
+      for (const row of rows.slice(1)) {
+        balance += row.debit - row.credit;
+        expect(row.balance).toBe(balance);
+      }
+    });
+
+    it('keeps all-time ledgers unchanged when no period is given', () => {
+      const data = createSeedWorkspace();
+      const rows = generalLedger(data, '112');
+      expect(rows.every((row) => row.documentType !== 'opening')).toBe(true);
+      expect(rows.length).toBeGreaterThan(0);
+    });
+  });
 });

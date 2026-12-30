@@ -52,6 +52,9 @@ Implemented local-first slices:
   approval-controlled documents restricted to balance-sheet accounts
 - customer/supplier account statements drilling from master data into
   per-party control-account ledgers with running balances
+- period-filtered reporting with monthly scoping for income statements,
+  as-of-period-end trial balances and opening-balance carry-forward in
+  general ledgers
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

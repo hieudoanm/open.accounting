@@ -90,6 +90,14 @@ The repository is a pnpm/Turborepo monorepo.
   </tr>
   <tr>
     <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/30-period-reporting.png" alt="Period-filtered reports with as-of trial balance" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/11-reports.png" alt="Reports with trial balance and income statement" />
+    </td>
+  </tr>
+  <tr>
+    <td>
       <img src="packages/apps/cross/tauri/screenshots/desktop/29-party-statement.png" alt="Customer account statement in master data" />
     </td>
     <td>

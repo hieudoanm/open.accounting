@@ -1579,4 +1579,28 @@ describe('useAccounting workspace operations', () => {
       result.current.transitionDocument(documentId, 'approved')
     ).toThrow('overdraw');
   });
+
+  it('appends document notes without mutating the document', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const documentId = result.current.data.documents[0].id;
+    const before = result.current.data.documents[0];
+
+    act(() => {
+      result.current.addDocumentNote(documentId, '  Verified with supplier.  ');
+    });
+    const notes = result.current.data.notes.filter(
+      (note) => note.documentId === documentId
+    );
+    expect(notes).toHaveLength(1);
+    expect(notes[0].text).toBe('Verified with supplier.');
+    expect(result.current.data.documents[0]).toEqual(before);
+
+    expect(() => result.current.addDocumentNote(documentId, '   ')).toThrow(
+      'empty'
+    );
+    expect(() =>
+      result.current.addDocumentNote('missing-document', 'text')
+    ).toThrow('existing document');
+  });
 });

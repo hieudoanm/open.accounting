@@ -76,6 +76,13 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant annotating records
+
+> As an accountant, I want to attach notes to any document — including
+> approved ones — so that context like phone confirmations or filing
+> references lives next to the record, without ever mutating the immutable
+> document itself.
+
 ## Accountant reviewing balances at a point in time
 
 > As an accountant, I want to reconstruct receivable/payable aging as of any

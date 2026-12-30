@@ -1,5 +1,6 @@
 import { TT99_ACCOUNTS } from './accounts';
 import type {
+  DocumentNote,
   Account,
   AccountingDocument,
   Party,
@@ -2249,6 +2250,32 @@ export function partyStatement(
   };
 }
 
+export function documentNotes(
+  data: WorkspaceData,
+  documentId: string
+): DocumentNote[] {
+  return data.notes
+    .filter((note) => note.documentId === documentId)
+    .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+}
+
+export function validateDocumentNote(
+  data: WorkspaceData,
+  note: Pick<DocumentNote, 'documentId' | 'text'>
+): string[] {
+  const errors: string[] = [];
+  if (!data.documents.some((document) => document.id === note.documentId)) {
+    errors.push('Notes must reference an existing document.');
+  }
+  if (note.text.trim().length === 0) {
+    errors.push('Note text must not be empty.');
+  }
+  if (note.text.trim().length > 1000) {
+    errors.push('Note text must be at most 1000 characters.');
+  }
+  return errors;
+}
+
 export function vatSettlementAmounts(data: WorkspaceData): {
   inputVatBalance: number;
   outputVatBalance: number;
@@ -3047,6 +3074,7 @@ export function normalizeWorkspaceData(data: WorkspaceData): WorkspaceData {
   const bankStatementLines = Array.isArray(data.bankStatementLines)
     ? data.bankStatementLines
     : [];
+  const notes = Array.isArray(data.notes) ? data.notes : [];
   const accountCodes = new Set(data.accounts.map((account) => account.code));
   const accounts = [
     ...data.accounts,
@@ -3063,6 +3091,7 @@ export function normalizeWorkspaceData(data: WorkspaceData): WorkspaceData {
     warehouses,
     warehouseStocks,
     bankStatementLines,
+    notes,
   };
 }
 

@@ -24,6 +24,8 @@ import {
   invoiceAgingBucket,
   invoiceCorrectionGrossAmount,
   invoiceSettlementRows,
+  documentNotes,
+  validateDocumentNote,
   isWorkspaceData,
   monthlyDepreciation,
   netBookValue,
@@ -572,6 +574,66 @@ describe('as-of settlement reconstruction and statement periods', () => {
     const statement = partyStatement(data, 'customer-1');
     expect(statement!.openingBalance).toBeUndefined();
     expect(statement!.closingBalance).toBe(580_000_000);
+  });
+});
+
+describe('document notes', () => {
+  it('validates note target and text', () => {
+    const data = createSeedWorkspace();
+    const documentId = data.documents[0].id;
+    expect(validateDocumentNote(data, { documentId, text: 'ok' })).toEqual([]);
+    expect(
+      validateDocumentNote(data, { documentId, text: '   ' }).join(' ')
+    ).toContain('empty');
+    expect(
+      validateDocumentNote(data, { documentId: 'missing', text: 'ok' }).join(
+        ' '
+      )
+    ).toContain('existing document');
+    expect(
+      validateDocumentNote(data, { documentId, text: 'x'.repeat(1001) }).join(
+        ' '
+      )
+    ).toContain('1000');
+  });
+
+  it('lists notes for a document in chronological order', () => {
+    const data = createSeedWorkspace();
+    const documentId = data.documents[0].id;
+    const noted = {
+      ...data,
+      notes: [
+        {
+          id: 'n2',
+          documentId,
+          text: 'second',
+          createdAt: '2026-12-02T10:00:00Z',
+        },
+        {
+          id: 'n1',
+          documentId,
+          text: 'first',
+          createdAt: '2026-12-01T10:00:00Z',
+        },
+        {
+          id: 'n3',
+          documentId: 'other',
+          text: 'elsewhere',
+          createdAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+    };
+    const notes = documentNotes(noted, documentId);
+    expect(notes.map((note) => note.id)).toEqual(['n1', 'n2']);
+  });
+
+  it('defaults missing notes arrays for legacy workspaces', () => {
+    const data = createSeedWorkspace() as unknown as Record<string, unknown>;
+    delete data.notes;
+    const normalized = normalizeWorkspaceData(
+      data as unknown as ReturnType<typeof createSeedWorkspace>
+    );
+    expect(normalized.notes).toEqual([]);
   });
 });
 

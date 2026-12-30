@@ -35,6 +35,7 @@ import {
   normalizeAssetCode,
   validateAssetDisposalDocument,
   validateCompanyProfileInput,
+  validateDocumentNote,
   validateDocument,
   validateDepreciationDocument,
   validateFixedAssetInput,
@@ -65,6 +66,7 @@ import {
 } from './nativeWorkspace';
 import { createSeedWorkspace } from './seed';
 import type {
+  DocumentNote,
   AccountingDocument,
   DocumentInput,
   DocumentStatus,
@@ -134,6 +136,7 @@ export interface AccountingState {
   importWorkspace: (json: string) => void;
   resetWorkspace: () => void;
   updateCompanyProfile: (input: CompanyProfileInput) => void;
+  addDocumentNote: (documentId: string, text: string) => void;
   saveParty: (input: PartyInput, partyId?: string) => string;
   saveItem: (input: ItemInput, existingSku?: string) => string;
   saveWarehouse: (input: WarehouseInput, warehouseId?: string) => string;
@@ -1036,6 +1039,21 @@ export function useAccounting(): AccountingState {
     }));
   }, []);
 
+  const addDocumentNote = useCallback(
+    (documentId: string, text: string) => {
+      const errors = validateDocumentNote(data, { documentId, text });
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      const note: DocumentNote = {
+        id: makeId('note'),
+        documentId,
+        text: text.trim(),
+        createdAt: new Date().toISOString(),
+      };
+      setData((current) => ({ ...current, notes: [...current.notes, note] }));
+    },
+    [data]
+  );
+
   const saveParty = useCallback(
     (input: PartyInput, partyId?: string) => {
       if (partyId && !data.parties.some((party) => party.id === partyId)) {
@@ -1234,6 +1252,7 @@ export function useAccounting(): AccountingState {
     importWorkspace,
     resetWorkspace,
     updateCompanyProfile,
+    addDocumentNote,
     saveParty,
     saveItem,
     saveWarehouse,

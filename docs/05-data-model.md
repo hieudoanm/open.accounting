@@ -96,6 +96,8 @@ key is versioned for future migrations.
 - Cash and bank accounts may not be overdrawn: approval rejects documents
   whose cash credits exceed the available balance plus same-document cash
   debits
+- Notes are append-only annotation records referencing documents; they never
+  alter document content and are allowed on documents in any status
 - Aging reconstruction is approval-time aware: invoices, corrections and
   settlements approved after the as-of date are excluded, so historical
   month-end positions are reproducible

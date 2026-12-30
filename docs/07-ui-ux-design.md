@@ -17,7 +17,8 @@ Desktop-first workspace layout inside the Tauri shell.
   show prior-month delta badges coloured by favourability; aging reports
   accept an as-of date and reconstruct positions from approval-time cutoffs,
   and party statements accept a monthly period with non-navigable opening
-  rows
+  rows; document detail views carry an append-only notes thread with
+  timestamps
 - Reports expose trial-balance rows as drill-down targets opening a per-account
   general ledger with running balances; ledger rows open the source document
   detail

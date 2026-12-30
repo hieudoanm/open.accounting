@@ -183,6 +183,11 @@ try {
 
   await openModule('Sales');
   await page.getByRole('button', { name: /View SI-0001/ }).click();
+  await page
+    .locator('input[aria-label="Note text"]')
+    .fill('Customer confirmed receipt by phone; copy archived.');
+  await page.getByRole('button', { name: 'Add note' }).click();
+  await page.waitForTimeout(300);
   await save('14-document-detail.png');
   await page.getByRole('button', { name: 'Close details' }).click();
 

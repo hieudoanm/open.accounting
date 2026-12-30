@@ -24,6 +24,7 @@ import {
   PiSun,
   PiUploadSimple,
   PiVault,
+  PiNotePencil,
   PiWarningCircle,
 } from 'react-icons/pi';
 
@@ -36,6 +37,7 @@ import {
   cashMovement,
   cashPosition,
   documentInvoiceAmounts,
+  documentNotes,
   effectiveInvoiceAmounts,
   effectiveInvoiceGross,
   balanceSheet,
@@ -891,11 +893,16 @@ function DocumentDetailModal({
   data,
   document,
   onClose,
+  onAddNote,
 }: {
   data: WorkspaceData;
   document: AccountingDocument;
   onClose: () => void;
+  onAddNote?: (documentId: string, text: string) => void;
 }) {
+  const [noteText, setNoteText] = useState('');
+  const [noteError, setNoteError] = useState('');
+  const notes = documentNotes(data, document.id);
   const totals = sumEntries(document.entries);
   const errors = [
     ...validateDocument(document, data.accounts),
@@ -1106,6 +1113,69 @@ function DocumentDetailModal({
                   : '—'}
               </p>
             </div>
+          </div>
+          <div className="mt-5">
+            <h3 className="flex items-center gap-2 text-sm font-black uppercase">
+              <PiNotePencil /> Notes
+              {notes.length > 0 ? (
+                <span className="badge badge-ghost badge-sm">
+                  {notes.length}
+                </span>
+              ) : null}
+            </h3>
+            {notes.length === 0 ? (
+              <p className="text-base-content/50 mt-2 text-sm">
+                No notes yet. Notes are append-only annotations and never change
+                the document itself.
+              </p>
+            ) : (
+              <ul className="mt-2 space-y-2">
+                {notes.map((note) => (
+                  <li
+                    key={note.id}
+                    className="bg-base-200 rounded-xl px-3 py-2 text-sm">
+                    <p className="whitespace-pre-wrap">{note.text}</p>
+                    <p className="text-base-content/45 mt-1 font-mono text-xs">
+                      {note.createdAt.slice(0, 16).replace('T', ' ')}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {onAddNote ? (
+              <form
+                className="mt-3 flex items-start gap-2"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  try {
+                    onAddNote(document.id, noteText);
+                    setNoteText('');
+                    setNoteError('');
+                  } catch (cause) {
+                    setNoteError(
+                      cause instanceof Error ? cause.message : String(cause)
+                    );
+                  }
+                }}>
+                <input
+                  type="text"
+                  className="input input-sm input-bordered flex-1"
+                  placeholder="Add a note…"
+                  value={noteText}
+                  onChange={(event) => setNoteText(event.target.value)}
+                  aria-label="Note text"
+                />
+                <button
+                  type="submit"
+                  className="btn btn-primary btn-sm"
+                  disabled={noteText.trim().length === 0}>
+                  Add note
+                </button>
+              </form>
+            ) : null}
+            {noteError ? (
+              <p className="text-error mt-2 text-xs">{noteError}</p>
+            ) : null}
           </div>
         </div>
       </div>
@@ -3975,6 +4045,7 @@ export default function AccountingApp() {
           data={data}
           document={selectedDocument}
           onClose={() => setSelectedDocumentId(null)}
+          onAddNote={accounting.addDocumentNote}
         />
       ) : null}
       {assetModalOpen ? (

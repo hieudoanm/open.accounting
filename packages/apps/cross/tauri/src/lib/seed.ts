@@ -491,5 +491,6 @@ export function createSeedWorkspace(): WorkspaceData {
         status: 'unmatched',
       },
     ],
+    notes: [],
   };
 }

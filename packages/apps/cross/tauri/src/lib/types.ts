@@ -139,6 +139,13 @@ export interface CompanyProfile {
   accountingStandard: 'TT99/2025';
 }
 
+export interface DocumentNote {
+  id: string;
+  documentId: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface WorkspaceData {
   schemaVersion: 1;
   company: CompanyProfile;
@@ -151,6 +158,7 @@ export interface WorkspaceData {
   warehouses: Warehouse[];
   warehouseStocks: WarehouseStock[];
   bankStatementLines: BankStatementLine[];
+  notes: DocumentNote[];
 }
 
 export interface DocumentInput {

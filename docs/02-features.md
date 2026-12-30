@@ -62,6 +62,7 @@ Implemented local-first slices:
   favourability
 - as-of receivable/payable aging reconstruction using approval-time cutoffs
 - period-scoped party account statements with opening-balance carry-forward
+- append-only document notes that annotate records without mutating them
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

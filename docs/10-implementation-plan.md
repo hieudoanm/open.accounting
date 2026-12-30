@@ -100,6 +100,8 @@
   balances reconstructable at any date using approval-time cutoffs for
   invoices, corrections and settlements, and customer/supplier statements
   scoped to monthly periods with opening-balance carry-forward
+- Document notes: append-only annotation trails on any document without
+  mutating immutable records, surfaced in document detail views
 
 ## Next
 

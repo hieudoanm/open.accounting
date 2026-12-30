@@ -50,6 +50,13 @@ Implemented local-first slices:
 - native desktop workspace persistence through Tauri app-data file commands with
   synchronized writes, browser-backup migration, write-failure surfacing and
   static-browser localStorage fallback
+- multi-workspace management in the desktop shell: named workspaces with
+  explicit app-data file locations, workspace creation and switching, isolated
+  per-workspace browser backups and automatic migration of the legacy
+  single-file layout
+- workspace backup management in the desktop shell: on-demand snapshots of the
+  active workspace file, timestamped backup listings and confirmed restore
+  with write-protection recovery
 - application-level loading skeletons, empty states and recoverable error
   banners/boundaries
 

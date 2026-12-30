@@ -26,9 +26,15 @@ import {
   type InvoiceCorrectionInput,
 } from './accounting';
 import {
+  catalogNativeWorkspaces,
+  createNativeWorkspace,
+  createNativeWorkspaceBackup,
   isNativeWorkspaceAvailable,
+  listNativeWorkspaceBackups,
   loadNativeWorkspace,
+  restoreNativeWorkspaceBackup,
   saveNativeWorkspace,
+  switchNativeWorkspace,
 } from './nativeWorkspace';
 import { createSeedWorkspace } from './seed';
 import type {
@@ -41,11 +47,27 @@ import type {
 
 const STORAGE_KEY = 'open-accounting.workspace.v1';
 
+export interface WorkspaceSummary {
+  id: string;
+  name: string;
+  path: string;
+  sizeBytes: number;
+  active: boolean;
+}
+
+export interface WorkspaceBackup {
+  fileName: string;
+  sizeBytes: number;
+  createdUnixMs: number;
+}
+
 export interface WorkspacePersistence {
   backend: 'browser' | 'native';
   nativeAvailable: boolean;
   nativePath: string | null;
   writeBlocked: boolean;
+  workspaceId: string | null;
+  workspaces: WorkspaceSummary[];
 }
 
 export interface AccountingState {
@@ -73,6 +95,11 @@ export interface AccountingState {
   exportWorkspace: () => string;
   importWorkspace: (json: string) => void;
   resetWorkspace: () => void;
+  createWorkspace: (name: string) => Promise<void>;
+  switchWorkspace: (workspaceId: string) => Promise<void>;
+  createBackup: () => Promise<void>;
+  listBackups: () => Promise<WorkspaceBackup[]>;
+  restoreBackup: (fileName: string) => Promise<void>;
 }
 
 function parseWorkspace(json: string): WorkspaceData {
@@ -85,19 +112,32 @@ function parseWorkspace(json: string): WorkspaceData {
   return normalizeWorkspaceData(value);
 }
 
-function readBrowserWorkspace(): {
+function readBrowserWorkspace(key: string): {
   workspace: WorkspaceData | null;
   unreadable: boolean;
 } {
-  const stored = window.localStorage.getItem(STORAGE_KEY);
+  const stored = window.localStorage.getItem(key);
   if (!stored) return { workspace: null, unreadable: false };
   try {
     return { workspace: parseWorkspace(stored), unreadable: false };
   } catch {
-    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(key);
     return { workspace: null, unreadable: true };
   }
 }
+
+function browserBackupKey(workspaceId: string | null): string {
+  return workspaceId ? `${STORAGE_KEY}.${workspaceId}` : STORAGE_KEY;
+}
+
+const initialPersistence: WorkspacePersistence = {
+  backend: 'browser',
+  nativeAvailable: false,
+  nativePath: null,
+  writeBlocked: false,
+  workspaceId: null,
+  workspaces: [],
+};
 
 function invoiceForDocument(document: AccountingDocument): Invoice | null {
   if (
@@ -123,64 +163,68 @@ function invoiceForDocument(document: AccountingDocument): Invoice | null {
 export function useAccounting(): AccountingState {
   const [hydrated, setHydrated] = useState(false);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
-  const [persistence, setPersistence] = useState<WorkspacePersistence>({
-    backend: 'browser',
-    nativeAvailable: false,
-    nativePath: null,
-    writeBlocked: false,
-  });
+  const [persistence, setPersistence] =
+    useState<WorkspacePersistence>(initialPersistence);
   const [data, setData] = useState<WorkspaceData>(() => createSeedWorkspace());
   const nativeSaveQueue = useRef<Promise<void>>(Promise.resolve());
 
   useEffect(() => {
     let cancelled = false;
     const hydrate = async () => {
-      const browser = readBrowserWorkspace();
-      let workspace = browser.workspace;
+      let workspace: WorkspaceData | null = null;
       let error: string | null = null;
-      let nextPersistence: WorkspacePersistence = {
-        backend: 'browser',
-        nativeAvailable: false,
-        nativePath: null,
-        writeBlocked: false,
-      };
+      let nextPersistence: WorkspacePersistence = initialPersistence;
 
-      if (isNativeWorkspaceAvailable()) {
-        nextPersistence = {
-          ...nextPersistence,
-          nativeAvailable: true,
-        };
+      if (!isNativeWorkspaceAvailable()) {
+        const browser = readBrowserWorkspace(STORAGE_KEY);
+        workspace = browser.workspace;
+        if (!workspace && browser.unreadable) {
+          error =
+            'The stored browser workspace was unreadable, so the demo ledger was restored.';
+        }
+      } else {
+        nextPersistence = { ...nextPersistence, nativeAvailable: true };
         try {
           const snapshot = await loadNativeWorkspace();
+          if (cancelled) return;
+          const catalog = await catalogNativeWorkspaces().catch(() => null);
           if (cancelled) return;
           nextPersistence = {
             ...nextPersistence,
             backend: 'native',
             nativePath: snapshot.path,
+            workspaceId: snapshot.workspaceId,
+            workspaces: catalog?.workspaces ?? [],
           };
+          const backupKey = browserBackupKey(snapshot.workspaceId);
+          let browser = readBrowserWorkspace(backupKey);
+          if (!browser.workspace && !browser.unreadable) {
+            browser = readBrowserWorkspace(STORAGE_KEY);
+          }
+          workspace = browser.workspace;
           if (snapshot.content) {
             try {
               workspace = parseWorkspace(snapshot.content);
             } catch {
               workspace = browser.workspace;
               error = browser.workspace
-                ? 'The native workspace file is unreadable. The browser backup was opened without overwriting either file; import a valid export or reset the workspace to replace the native file.'
-                : 'The native workspace file is unreadable. The demo ledger was opened without overwriting that file; import a valid export or reset the workspace to replace it.';
+                ? 'The native workspace file is unreadable. The browser backup was opened without overwriting either file; import a valid export, restore a backup or reset the workspace to replace the native file.'
+                : 'The native workspace file is unreadable. The demo ledger was opened without overwriting that file; import a valid export, restore a backup or reset the workspace to replace it.';
               nextPersistence = {
                 ...nextPersistence,
                 writeBlocked: true,
               };
             }
+          } else if (!workspace && browser.unreadable) {
+            error =
+              'The stored browser backup was unreadable, so the demo ledger was restored.';
           }
         } catch {
+          const browser = readBrowserWorkspace(STORAGE_KEY);
+          workspace = browser.workspace;
           error =
             'Native workspace persistence was unavailable, so browser storage is being used for this session.';
         }
-      }
-
-      if (!workspace && browser.unreadable && !error) {
-        error =
-          'The stored browser workspace was unreadable, so the demo ledger was restored.';
       }
 
       if (cancelled) return;
@@ -198,12 +242,16 @@ export function useAccounting(): AccountingState {
   useEffect(() => {
     if (!hydrated || persistence.writeBlocked) return;
     const serialized = JSON.stringify(data);
-    window.localStorage.setItem(STORAGE_KEY, serialized);
-    if (persistence.backend !== 'native') return;
+    const backupKey = browserBackupKey(
+      persistence.backend === 'native' ? persistence.workspaceId : null
+    );
+    window.localStorage.setItem(backupKey, serialized);
+    if (persistence.backend !== 'native' || !persistence.workspaceId) return;
+    const workspaceId = persistence.workspaceId;
     let cancelled = false;
     const write = nativeSaveQueue.current.then(async () => {
       try {
-        const path = await saveNativeWorkspace(serialized);
+        const path = await saveNativeWorkspace(workspaceId, serialized);
         if (!cancelled) {
           setPersistence((current) =>
             current.nativePath === path
@@ -223,11 +271,20 @@ export function useAccounting(): AccountingState {
     return () => {
       cancelled = true;
     };
-  }, [data, hydrated, persistence.backend, persistence.writeBlocked]);
+  }, [
+    data,
+    hydrated,
+    persistence.backend,
+    persistence.workspaceId,
+    persistence.writeBlocked,
+  ]);
 
   useEffect(() => {
     const onStorage = (event: StorageEvent) => {
-      if (event.key !== STORAGE_KEY || !event.newValue) return;
+      const watchedKey = browserBackupKey(
+        persistence.backend === 'native' ? persistence.workspaceId : null
+      );
+      if (event.key !== watchedKey || !event.newValue) return;
       try {
         setData(parseWorkspace(event.newValue));
       } catch {
@@ -238,7 +295,7 @@ export function useAccounting(): AccountingState {
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, []);
+  }, [persistence.backend, persistence.workspaceId]);
 
   const createDocument = useCallback(
     (input: DocumentInput) => {
@@ -668,10 +725,94 @@ export function useAccounting(): AccountingState {
   }, []);
 
   const resetWorkspace = useCallback(() => {
-    setPersistence((current) => ({ ...current, writeBlocked: false }));
+    setPersistence((current) => {
+      window.localStorage.removeItem(browserBackupKey(current.workspaceId));
+      return { ...current, writeBlocked: false };
+    });
     setData(createSeedWorkspace());
     window.localStorage.removeItem(STORAGE_KEY);
   }, []);
+
+  const requireNativeWorkspace = useCallback((): string => {
+    if (persistence.backend !== 'native' || !persistence.workspaceId) {
+      throw new Error(
+        'Multiple workspaces and backups require the desktop application.'
+      );
+    }
+    return persistence.workspaceId;
+  }, [persistence.backend, persistence.workspaceId]);
+
+  const switchWorkspace = useCallback(
+    async (workspaceId: string) => {
+      requireNativeWorkspace();
+      if (workspaceId === persistence.workspaceId) return;
+      const snapshot = await switchNativeWorkspace(workspaceId);
+      const catalog = await catalogNativeWorkspaces().catch(() => null);
+      let workspace = createSeedWorkspace();
+      let blocked = false;
+      if (snapshot.content) {
+        try {
+          workspace = parseWorkspace(snapshot.content);
+        } catch {
+          blocked = true;
+          setWorkspaceError(
+            'The selected workspace file is unreadable. The demo ledger was opened without overwriting that file; import a valid export, restore a backup or reset the workspace to replace it.'
+          );
+        }
+      }
+      setPersistence((current) => ({
+        ...current,
+        workspaceId: snapshot.workspaceId,
+        nativePath: snapshot.path,
+        writeBlocked: blocked,
+        workspaces: catalog?.workspaces ?? current.workspaces,
+      }));
+      setData(workspace);
+    },
+    [persistence.workspaceId, requireNativeWorkspace]
+  );
+
+  const createWorkspace = useCallback(
+    async (name: string) => {
+      requireNativeWorkspace();
+      const created = await createNativeWorkspace(name);
+      await switchWorkspace(created.id);
+    },
+    [requireNativeWorkspace, switchWorkspace]
+  );
+
+  const createBackup = useCallback(async () => {
+    const workspaceId = requireNativeWorkspace();
+    if (persistence.writeBlocked) {
+      throw new Error(
+        'Write protection is active; recover the workspace before creating backups.'
+      );
+    }
+    const serialized = JSON.stringify(data);
+    await saveNativeWorkspace(workspaceId, serialized);
+    await createNativeWorkspaceBackup(workspaceId);
+  }, [data, persistence.writeBlocked, requireNativeWorkspace]);
+
+  const listBackups = useCallback(async (): Promise<WorkspaceBackup[]> => {
+    const workspaceId = requireNativeWorkspace();
+    const backups = await listNativeWorkspaceBackups(workspaceId);
+    return backups.map((backup) => ({
+      fileName: backup.fileName,
+      sizeBytes: backup.sizeBytes,
+      createdUnixMs: backup.createdUnixMs,
+    }));
+  }, [requireNativeWorkspace]);
+
+  const restoreBackup = useCallback(
+    async (fileName: string) => {
+      const workspaceId = requireNativeWorkspace();
+      const content = await restoreNativeWorkspaceBackup(workspaceId, fileName);
+      const workspace = parseWorkspace(content);
+      setPersistence((current) => ({ ...current, writeBlocked: false }));
+      setData(workspace);
+    },
+    [requireNativeWorkspace]
+  );
 
   return {
     hydrated,
@@ -693,5 +834,10 @@ export function useAccounting(): AccountingState {
     exportWorkspace,
     importWorkspace,
     resetWorkspace,
+    createWorkspace,
+    switchWorkspace,
+    createBackup,
+    listBackups,
+    restoreBackup,
   };
 }

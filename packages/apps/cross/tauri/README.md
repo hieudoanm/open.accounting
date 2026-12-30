@@ -26,7 +26,8 @@ inventory adjustment and transfer documents, reorder-point purchase suggestions,
 trial balance, income statement, VAT summary, fixed-asset master data, document
 detail drill-down, structured severity/category-filtered offline review findings
 with document drill-down, loading/empty/error state handling, native desktop
-app-data persistence with browser migration/fallback, and JSON import/export.
+app-data persistence with browser migration/fallback, multi-workspace management
+with backup/restore snapshots, and JSON import/export.
 
 ## Screenshots
 

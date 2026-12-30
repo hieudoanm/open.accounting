@@ -12,8 +12,11 @@
 
 ## Non-functional
 
-- Fully offline-capable: desktop state persists in a native app-data workspace
-  file with browser backup; static browser builds use webview `localStorage`
+- Fully offline-capable: desktop state persists in native app-data workspace
+  files with per-workspace browser backup; static browser builds use webview
+  `localStorage`
+- Desktop operators can manage multiple named workspaces and timestamped
+  backup/restore snapshots without external services
 - Deterministic accounting calculations — money math in integer minor units
 - Vietnamese-first domain model, English-first codebase and copy
 

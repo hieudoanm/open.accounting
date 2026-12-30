@@ -58,6 +58,7 @@ import {
   type ReviewCategory,
 } from '@/lib/accounting';
 import LoadingSkeleton from '@/components/LoadingSkeleton';
+import WorkspaceManagerCard from '@/components/WorkspaceManagerCard';
 import { useAccounting } from '@/lib/useAccounting';
 import type {
   AccountingDocument,
@@ -3237,6 +3238,13 @@ export default function AccountingApp() {
             </div>
           </dl>
         </Card>
+        <div className="lg:col-span-2">
+          <WorkspaceManagerCard
+            key={accounting.persistence.workspaceId ?? 'browser'}
+            accounting={accounting}
+            showError={showError}
+          />
+        </div>
       </div>
     );
   }

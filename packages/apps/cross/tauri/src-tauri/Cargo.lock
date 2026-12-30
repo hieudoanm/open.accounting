@@ -1977,6 +1977,7 @@ version = "0.0.1"
 dependencies = [
  "atomicwrites",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
 ]

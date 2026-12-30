@@ -82,7 +82,15 @@ key is versioned for future migrations.
   and signed integer amount columns, and invalid files are rejected atomically
 - Native persistence must preserve the exact portable JSON workspace, migrate an
   existing browser workspace on first desktop launch, avoid overwriting an
-  unreadable native file unless the user imports or resets, and surface write
-  failures rather than silently dropping data
+  unreadable native file unless the user imports, resets or restores a backup,
+  and surface write failures rather than silently dropping data
+- Each native workspace is an independent portable JSON document stored in its
+  own app-data file; the workspace registry only records ids, names and the
+  active workspace, never ledger content
+- Native writes must always target the workspace that produced them, even when
+  the operator switches workspaces while writes are queued
+- Backups are immutable copies of a workspace file; restore replaces the active
+  workspace file atomically and never mutates other workspaces or the backup
+  itself
 - Offline review findings are derived, never persisted or posted: they must link
   to source entities where possible and be reproducible from workspace data

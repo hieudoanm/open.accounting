@@ -42,6 +42,16 @@
 > overwriting unreadable data, so that the application remains local-first
 > without depending on webview storage behavior.
 
+## Accountant managing several companies
+
+> As an accountant for several small companies, I want separate named
+> workspaces with visible file locations and quick switching, so that each
+> ledger stays isolated while remaining fully offline.
+
+> As a cautious operator, I want timestamped backups of the active workspace
+> with a confirmed restore flow, so that I can snapshot the ledger before risky
+> corrections and recover without touching hidden application files.
+
 ## Operator working through uncertain states
 
 > As an operator, I want clear loading skeletons, helpful empty states and

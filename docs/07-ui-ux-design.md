@@ -23,6 +23,9 @@ Desktop-first workspace layout inside the Tauri shell.
 - Inventory shows per-warehouse badges, reorder-point purchase suggestions and
   exposes inventory adjustment/transfer documents in the same approval lifecycle
   as other documents
+- Settings exposes the persistence backend, workspace file location, workspace
+  switcher/creation and backup management; browser builds see an explanatory
+  empty state instead of native-only controls
 - Initial workspace hydration uses an application-shaped skeleton rather than a
   spinner; route-level loading UI uses the same skeleton language
 - Empty modules explain what is missing and how to populate it; operational and

@@ -43,12 +43,16 @@
 - Native desktop workspace persistence through Tauri commands with durable
   app-data file writes, browser-storage migration and fallback, write blocking
   for unreadable native data, settings visibility and hook/Rust coverage
+- Multi-workspace native operations: a registry of named workspaces with
+  explicit file locations, legacy single-file migration, workspace creation
+  and switching with per-workspace write routing, plus timestamped backup
+  snapshots, listings and confirmed restore in Settings
 
 ## Next
 
-1. Richer native workspace operations: multiple workspaces, explicit file
-   locations, backup/restore management and relational storage if the portable
-   JSON model outgrows a single document
+1. Master-data management for parties, inventory items, warehouses and company
+   profile so new workspaces can move beyond the seeded demo template
+2. Relational storage if the portable JSON model outgrows a single document
 
 ## Principles
 

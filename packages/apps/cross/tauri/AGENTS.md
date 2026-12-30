@@ -33,6 +33,8 @@ Implemented first slice:
   surfaces
 - JSON export/import/reset plus native app-data file persistence through Tauri
   commands, with browser/webview `localStorage` backup and static fallback
+- native multi-workspace registry with per-workspace files/write routing and
+  timestamped backup/restore management in Settings
 
 Later modules should follow `docs/10-implementation-plan.md` and remain vertical
 slices. Approved documents are immutable; corrections are new documents.

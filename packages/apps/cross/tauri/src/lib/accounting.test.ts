@@ -23,6 +23,7 @@ import {
   inventoryValue,
   invoiceAgingBucket,
   invoiceCorrectionGrossAmount,
+  monthlyIncomeTrend,
   invoiceSettlementRows,
   documentNotes,
   advanceRecurringDate,
@@ -728,6 +729,37 @@ describe('recurring templates', () => {
       data as unknown as ReturnType<typeof createSeedWorkspace>
     );
     expect(normalized.recurringTemplates).toEqual([]);
+  });
+});
+
+describe('monthly income trend', () => {
+  it('builds trailing monthly series ending at the latest document month', () => {
+    const data = createSeedWorkspace();
+    const trend = monthlyIncomeTrend(data, 6);
+    expect(trend).toHaveLength(6);
+    const months = trend.map((point) => point.month);
+    expect(months[months.length - 1]).toBe('2026-12');
+    expect(months[0]).toBe('2026-07');
+    const november = trend.find((point) => point.month === '2026-11');
+    expect(november!.revenue).toBe(800_000_000);
+    const december = trend.find((point) => point.month === '2026-12');
+    expect(december!.revenue).toBe(0);
+    expect(december!.expenses).toBeGreaterThan(0);
+    expect(december!.profitBeforeTax).toBe(
+      december!.revenue - december!.expenses
+    );
+  });
+
+  it('returns an empty series without approved documents', () => {
+    const data = createSeedWorkspace();
+    const draftOnly = {
+      ...data,
+      documents: data.documents.map((document) => ({
+        ...document,
+        status: 'draft' as const,
+      })),
+    };
+    expect(monthlyIncomeTrend(draftOnly)).toEqual([]);
   });
 });
 

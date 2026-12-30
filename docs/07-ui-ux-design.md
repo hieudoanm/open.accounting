@@ -20,7 +20,9 @@ Desktop-first workspace layout inside the Tauri shell.
   rows; document detail views carry an append-only notes thread with
   timestamps; the dashboard carries a recurring-documents card with due
   badges, one-click generation and template management; journal documents
-  replace the simple amount/account pair with a multi-line entry editor
+  replace the simple amount/account pair with a multi-line entry editor; the
+  dashboard visualises trailing monthly revenue/expense trends with
+  profit badges
 - Reports expose trial-balance rows as drill-down targets opening a per-account
   general ledger with running balances; ledger rows open the source document
   detail

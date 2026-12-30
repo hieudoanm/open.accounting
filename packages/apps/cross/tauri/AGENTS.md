@@ -48,6 +48,7 @@ Implemented first slice:
 - append-only document notes surfaced in the document detail view
 - monthly recurring document templates generating drafts with due catch-up
 - multi-line journal entry editing in the new-document form
+- trailing monthly income trend analytics on the dashboard
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

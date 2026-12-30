@@ -303,6 +303,48 @@ export function balanceSheet(data: WorkspaceData): BalanceSheet {
   };
 }
 
+export interface MonthlyIncomePoint {
+  month: string;
+  revenue: number;
+  expenses: number;
+  profitBeforeTax: number;
+}
+
+export function monthlyIncomeTrend(
+  data: WorkspaceData,
+  monthCount = 6
+): MonthlyIncomePoint[] {
+  const documents = approvedDocuments(data);
+  if (documents.length === 0) return [];
+  const latest = documents
+    .map((document) => document.date)
+    .sort()
+    .at(-1)!
+    .slice(0, 7);
+  const [latestYear, latestMonth] = latest.split('-').map(Number);
+  const points: MonthlyIncomePoint[] = [];
+  for (let offset = monthCount - 1; offset >= 0; offset -= 1) {
+    const date = new Date(Date.UTC(latestYear, latestMonth - 1 - offset, 1));
+    const year = date.getUTCFullYear();
+    const month = date.getUTCMonth() + 1;
+    const key = `${year}-${String(month).padStart(2, '0')}`;
+    const lastDay = new Date(Date.UTC(year, month, 0))
+      .toISOString()
+      .slice(0, 10);
+    const statement = incomeStatement(data, {
+      from: `${key}-01`,
+      to: lastDay,
+    });
+    points.push({
+      month: key,
+      revenue: statement.revenue,
+      expenses: statement.expenses,
+      profitBeforeTax: statement.profitBeforeTax,
+    });
+  }
+  return points;
+}
+
 export function cashPosition(data: WorkspaceData): {
   cash: number;
   bank: number;

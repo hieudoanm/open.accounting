@@ -107,6 +107,8 @@
   and entering the normal approval workflow
 - Multi-line journal entries: the document form edits arbitrary journal
   lines with per-line accounts, amounts and memos instead of simple pairs
+- Dashboard trend analytics: trailing monthly revenue/expense bars with
+  profit badges computed from operational period income statements
 
 ## Next
 

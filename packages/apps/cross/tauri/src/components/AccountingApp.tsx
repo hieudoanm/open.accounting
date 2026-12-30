@@ -43,6 +43,7 @@ import {
   balanceSheet,
   formatVnd,
   generalLedger,
+  monthlyIncomeTrend,
   incomeClosingAmounts,
   incomeStatement,
   inventoryValue,
@@ -2257,6 +2258,77 @@ function InvoiceAdjustmentModal({
   );
 }
 
+function MonthlyTrendCard({ data }: { data: WorkspaceData }) {
+  const trend = monthlyIncomeTrend(data, 6);
+  const maximum = Math.max(
+    1,
+    ...trend.flatMap((point) => [point.revenue, point.expenses])
+  );
+  if (trend.length === 0) {
+    return null;
+  }
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black">Monthly trend</h2>
+          <p className="text-base-content/50 mt-1 text-sm">
+            Operational revenue and expenses per month from approved documents;
+            closing entries never distort the series.
+          </p>
+        </div>
+        <div className="flex items-center gap-3 text-xs">
+          <span className="flex items-center gap-1">
+            <span className="bg-primary inline-block size-2 rounded-full" />
+            Revenue
+          </span>
+          <span className="flex items-center gap-1">
+            <span className="bg-base-content/30 inline-block size-2 rounded-full" />
+            Expenses
+          </span>
+        </div>
+      </div>
+      <div className="mt-4 grid grid-cols-6 items-end gap-3">
+        {trend.map((point) => (
+          <div key={point.month} className="flex flex-col items-center gap-1">
+            <div className="flex h-32 w-full items-end justify-center gap-1">
+              <div
+                className="bg-primary w-1/3 rounded-t"
+                style={{
+                  height:
+                    point.revenue > 0
+                      ? `${Math.max((point.revenue / maximum) * 100, 4)}%`
+                      : '0%',
+                }}
+                title={`Revenue ${formatVnd(point.revenue)}`}
+              />
+              <div
+                className="bg-base-content/30 w-1/3 rounded-t"
+                style={{
+                  height:
+                    point.expenses > 0
+                      ? `${Math.max((point.expenses / maximum) * 100, 4)}%`
+                      : '0%',
+                }}
+                title={`Expenses ${formatVnd(point.expenses)}`}
+              />
+            </div>
+            <span className="font-mono text-xs">{point.month.slice(5)}</span>
+            <span
+              className={`badge badge-xs ${
+                point.profitBeforeTax >= 0 ? 'badge-success' : 'badge-error'
+              }`}
+              title="Profit before tax">
+              {point.profitBeforeTax >= 0 ? '+' : ''}
+              {formatVnd(point.profitBeforeTax)}
+            </span>
+          </div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 function Dashboard({
   data,
   accounting,
@@ -2294,6 +2366,9 @@ function Dashboard({
           value={String(pending)}
           detail="Documents awaiting review"
         />
+      </div>
+      <div className="mt-4">
+        <MonthlyTrendCard data={data} />
       </div>
       <div className="mt-4 grid gap-4 xl:grid-cols-[1.2fr_0.8fr]">
         <Card>

@@ -66,6 +66,7 @@ Implemented local-first slices:
 - monthly recurring document templates that generate drafts on their due
   dates with missed-month catch-up
 - multi-line journal entry editing with per-line accounts, amounts and memos
+- trailing monthly revenue/expense trend analytics on the dashboard
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

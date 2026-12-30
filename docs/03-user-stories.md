@@ -76,6 +76,12 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Owner reviewing business performance
+
+> As a business owner, I want the dashboard to show monthly revenue and
+> expense trends with profit outcomes at a glance, so that I can judge the
+> direction of the business without assembling reports by hand.
+
 ## Accountant posting compound journals
 
 > As an accountant, I want journal documents with arbitrary debit and credit

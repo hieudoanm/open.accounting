@@ -365,6 +365,196 @@ describe('useAccounting workspace operations', () => {
     );
   });
 
+  it('creates and approves warehouse-aware inventory adjustments', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const before = result.current.data.items.find(
+      (item) => item.sku === 'SKU-001'
+    );
+    expect(before?.onHand).toBe(820);
+
+    let documentId = '';
+    act(() => {
+      documentId = result.current.createDocument({
+        type: 'inventoryAdjustment',
+        number: 'IA-TEST-1',
+        date: '2026-12-29',
+        description: 'North warehouse cycle-count decrease',
+        itemSku: 'SKU-001',
+        quantity: 3,
+        warehouseId: 'warehouse-north',
+        adjustmentDirection: 'decrease',
+        entries: [
+          {
+            id: 'expense',
+            accountCode: '642',
+            debit: 435_000,
+            credit: 0,
+            memo: 'Inventory shrinkage',
+          },
+          {
+            id: 'inventory',
+            accountCode: '156',
+            debit: 0,
+            credit: 435_000,
+            memo: 'Inventory decrease',
+          },
+        ],
+      });
+    });
+    act(() => {
+      result.current.transitionDocument(documentId, 'pendingApproval');
+    });
+    act(() => {
+      result.current.transitionDocument(documentId, 'approved');
+    });
+
+    expect(
+      result.current.data.items.find((item) => item.sku === 'SKU-001')?.onHand
+    ).toBe(817);
+    expect(
+      result.current.data.warehouseStocks.find(
+        (stock) =>
+          stock.itemSku === 'SKU-001' && stock.warehouseId === 'warehouse-north'
+      )?.onHand
+    ).toBe(17);
+    expect(
+      result.current.data.warehouseStocks.find(
+        (stock) =>
+          stock.itemSku === 'SKU-001' && stock.warehouseId === 'warehouse-main'
+      )?.onHand
+    ).toBe(800);
+  });
+
+  it('rejects inventory adjustments with inconsistent posting amounts', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    expect(() =>
+      result.current.createDocument({
+        type: 'inventoryAdjustment',
+        number: 'IA-TEST-BAD',
+        date: '2026-12-29',
+        description: 'Incorrect inventory adjustment',
+        itemSku: 'SKU-001',
+        quantity: 3,
+        warehouseId: 'warehouse-north',
+        adjustmentDirection: 'decrease',
+        entries: [
+          {
+            id: 'expense',
+            accountCode: '642',
+            debit: 400_000,
+            credit: 0,
+            memo: 'Incorrect amount',
+          },
+          {
+            id: 'inventory',
+            accountCode: '156',
+            debit: 0,
+            credit: 400_000,
+            memo: 'Incorrect amount',
+          },
+        ],
+      })
+    ).toThrow('inventory (156)');
+  });
+
+  it('creates, auto-matches, unmatches and ignores bank statement lines', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    let lineId = '';
+    act(() => {
+      lineId = result.current.createBankStatementLine({
+        date: '2026-12-29',
+        reference: 'BANK-MANUAL-1',
+        description: 'Manual unmatched bank fee',
+        amount: -1_000_000,
+      });
+    });
+    expect(
+      result.current.data.bankStatementLines.find((line) => line.id === lineId)
+    ).toMatchObject({ status: 'unmatched', amount: -1_000_000 });
+    expect(() =>
+      result.current.createBankStatementLine({
+        date: '2026-12-29',
+        reference: 'BANK-MANUAL-1',
+        description: 'Duplicate reference',
+        amount: -1_000_000,
+      })
+    ).toThrow('already exists');
+
+    let matchedCount = 0;
+    act(() => {
+      matchedCount = result.current.autoMatchBankStatementLines();
+    });
+    expect(matchedCount).toBe(2);
+    expect(
+      result.current.data.bankStatementLines.find(
+        (line) => line.id === 'bank-line-2'
+      )
+    ).toMatchObject({
+      status: 'matched',
+      documentId: 'doc-settle-sale-1',
+    });
+    expect(
+      result.current.data.bankStatementLines.find(
+        (line) => line.id === 'bank-line-3'
+      )
+    ).toMatchObject({
+      status: 'matched',
+      documentId: 'doc-settle-purchase-1',
+    });
+
+    act(() => {
+      result.current.unmatchBankStatementLine('bank-line-2');
+    });
+    expect(
+      result.current.data.bankStatementLines.find(
+        (line) => line.id === 'bank-line-2'
+      )
+    ).toMatchObject({ status: 'unmatched', documentId: undefined });
+
+    act(() => {
+      result.current.setBankStatementLineIgnored(lineId, true);
+    });
+    expect(
+      result.current.data.bankStatementLines.find((line) => line.id === lineId)
+        ?.status
+    ).toBe('ignored');
+    act(() => {
+      result.current.setBankStatementLineIgnored(lineId, false);
+    });
+    expect(
+      result.current.data.bankStatementLines.find((line) => line.id === lineId)
+        ?.status
+    ).toBe('unmatched');
+  });
+
+  it('migrates imported legacy workspaces with inventory and bank defaults', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const legacy = {
+      ...result.current.data,
+    } as Partial<typeof result.current.data>;
+    delete legacy.warehouses;
+    delete legacy.warehouseStocks;
+    delete legacy.bankStatementLines;
+
+    act(() => {
+      result.current.importWorkspace(JSON.stringify(legacy));
+    });
+
+    expect(result.current.data.warehouses).toHaveLength(1);
+    expect(
+      result.current.data.warehouseStocks
+        .filter((stock) => stock.itemSku === 'SKU-001')
+        .reduce((total, stock) => total + stock.onHand, 0)
+    ).toBe(820);
+    expect(result.current.data.bankStatementLines).toEqual([]);
+  });
+
   it('rejects invalid document and invoice transitions before mutating state', async () => {
     const { result } = renderHook(() => useAccounting());
     await waitFor(() => expect(result.current.hydrated).toBe(true));

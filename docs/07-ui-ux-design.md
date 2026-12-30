@@ -13,6 +13,10 @@ Desktop-first workspace layout inside the Tauri shell.
   and pre-fills the appropriate receivable/payable control accounts
 - Fixed assets expose accumulated and net-book values plus a monthly action that
   queues depreciation journals for approval
+- Cash & banking includes statement-line entry, auto-match suggestions,
+  one-click match/unmatch and ignore/restore controls
+- Inventory shows per-warehouse badges and exposes inventory adjustment
+  documents in the same approval lifecycle as other documents
 
 ## Conventions
 

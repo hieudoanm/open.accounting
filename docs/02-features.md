@@ -32,6 +32,11 @@ Implemented local-first slices:
 - direct cash-flow summaries across operating, investing and financing activity
 - fixed-asset accumulated/net-book depreciation positions and monthly
   depreciation journals that enter the approval workflow
+- manual bank-statement lines with exact signed-amount matching, one-to-one
+  document allocation, auto-match suggestions, ignore/unmatch controls and
+  unmatched ledger movement review
+- warehouse-aware purchasing, sales and inventory adjustment documents with
+  warehouse-level availability checks and weighted-average inventory valuation
 - trial balance, income statement, VAT summary, inventory valuation and
   fixed-asset register surfaces
 - deterministic offline review hints plus JSON import/export/reset

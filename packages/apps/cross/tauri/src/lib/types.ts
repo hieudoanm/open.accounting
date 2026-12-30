@@ -22,13 +22,20 @@ export interface Party {
 }
 
 export type DocumentType =
-  'receipt' | 'payment' | 'purchaseInvoice' | 'salesInvoice' | 'journal';
+  | 'receipt'
+  | 'payment'
+  | 'purchaseInvoice'
+  | 'salesInvoice'
+  | 'inventoryAdjustment'
+  | 'journal';
 
 export type DocumentStatus =
   'draft' | 'pendingApproval' | 'approved' | 'cancelled';
 
 export type EInvoiceState =
   'notApplicable' | 'draft' | 'issued' | 'cancelled' | 'adjusted';
+
+export type InventoryAdjustmentDirection = 'increase' | 'decrease';
 
 export interface Entry {
   id: string;
@@ -49,6 +56,8 @@ export interface AccountingDocument {
   eInvoiceState: EInvoiceState;
   itemSku?: string;
   quantity?: number;
+  warehouseId?: string;
+  adjustmentDirection?: InventoryAdjustmentDirection;
   settlementInvoiceId?: string;
   fixedAssetId?: string;
   entries: Entry[];
@@ -86,6 +95,30 @@ export interface FixedAsset {
   elapsedMonths: number;
 }
 
+export interface Warehouse {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface WarehouseStock {
+  warehouseId: string;
+  itemSku: string;
+  onHand: number;
+}
+
+export type BankStatementLineStatus = 'unmatched' | 'matched' | 'ignored';
+
+export interface BankStatementLine {
+  id: string;
+  date: string;
+  reference: string;
+  description: string;
+  amount: number;
+  status: BankStatementLineStatus;
+  documentId?: string;
+}
+
 export interface CompanyProfile {
   name: string;
   taxCode: string;
@@ -102,6 +135,9 @@ export interface WorkspaceData {
   invoices: Invoice[];
   items: Item[];
   fixedAssets: FixedAsset[];
+  warehouses: Warehouse[];
+  warehouseStocks: WarehouseStock[];
+  bankStatementLines: BankStatementLine[];
 }
 
 export interface DocumentInput {
@@ -112,6 +148,8 @@ export interface DocumentInput {
   description: string;
   itemSku?: string;
   quantity?: number;
+  warehouseId?: string;
+  adjustmentDirection?: InventoryAdjustmentDirection;
   settlementInvoiceId?: string;
   fixedAssetId?: string;
   entries: Entry[];

@@ -12,6 +12,18 @@
 > supplier invoices with over-settlement prevention, so that receivable and
 > payable balances remain trustworthy.
 
+## Accountant reconciling the bank
+
+> As an accountant, I want bank statement lines matched one-to-one with approved
+> cash movements, so that unmatched bank activity and ledger entries are visible
+> before close.
+
+## Inventory keeper adjusting stock
+
+> As an inventory keeper, I want warehouse-aware stock movements and controlled
+> inventory adjustment documents, so that cycle-count corrections preserve both
+> warehouse quantities and the accounting ledger.
+
 ## Owner reviewing the business
 
 > As a business owner, I want a trial balance and income statement generated

@@ -1,12 +1,14 @@
 import type {
   Account,
   AccountingDocument,
+  BankStatementLine,
   DocumentStatus,
   EInvoiceState,
   Entry,
   FixedAsset,
   Invoice,
-  Item,
+  Warehouse,
+  WarehouseStock,
   WorkspaceData,
 } from './types';
 
@@ -235,42 +237,187 @@ export function netBookValue(
   return Math.max(asset.cost - accumulatedDepreciation(asset), 0);
 }
 
+export function warehouseStockQuantity(
+  data: WorkspaceData,
+  itemSku: string,
+  warehouseId: string
+): number {
+  const stock = data.warehouseStocks.find(
+    (candidate) =>
+      candidate.itemSku === itemSku && candidate.warehouseId === warehouseId
+  );
+  if (stock) return stock.onHand;
+  const hasAnyStockRow = data.warehouseStocks.some(
+    (candidate) => candidate.itemSku === itemSku
+  );
+  if (!hasAnyStockRow && data.warehouses[0]?.id === warehouseId) {
+    return data.items.find((item) => item.sku === itemSku)?.onHand ?? 0;
+  }
+  return 0;
+}
+
+export function warehouseStockSummary(
+  data: WorkspaceData,
+  itemSku: string
+): Array<{ warehouse: Warehouse; onHand: number }> {
+  return data.warehouses.map((warehouse) => ({
+    warehouse,
+    onHand: warehouseStockQuantity(data, itemSku, warehouse.id),
+  }));
+}
+
+function upsertWarehouseStock(
+  stocks: WarehouseStock[],
+  warehouseId: string,
+  itemSku: string,
+  onHand: number
+): WarehouseStock[] {
+  const exists = stocks.some(
+    (candidate) =>
+      candidate.warehouseId === warehouseId && candidate.itemSku === itemSku
+  );
+  if (!exists) return [...stocks, { warehouseId, itemSku, onHand }];
+  return stocks.map((candidate) =>
+    candidate.warehouseId === warehouseId && candidate.itemSku === itemSku
+      ? { ...candidate, onHand }
+      : candidate
+  );
+}
+
 export function applyInventoryMovement(
-  items: Item[],
+  data: WorkspaceData,
   document: AccountingDocument
-): Item[] {
-  if (!document.itemSku) return items;
+): Pick<WorkspaceData, 'items' | 'warehouseStocks'> {
+  if (!document.itemSku) {
+    return { items: data.items, warehouseStocks: data.warehouseStocks };
+  }
   const quantity = document.quantity ?? 0;
-  const item = items.find((candidate) => candidate.sku === document.itemSku);
+  const item = data.items.find(
+    (candidate) => candidate.sku === document.itemSku
+  );
   if (!item) throw new Error(`Unknown inventory item ${document.itemSku}.`);
   if (!Number.isInteger(quantity) || quantity <= 0) {
     throw new Error('Inventory movement quantity must be a positive integer.');
   }
-  if (document.type === 'salesInvoice') {
-    if (item.onHand < quantity) {
-      throw new Error(
-        `${item.sku} has only ${item.onHand} ${item.unit}(s) on hand.`
-      );
-    }
-    return items.map((candidate) =>
-      candidate.sku === item.sku
-        ? { ...candidate, onHand: candidate.onHand - quantity }
-        : candidate
+  const warehouseId = document.warehouseId ?? data.warehouses[0]?.id;
+  const warehouse = data.warehouses.find(
+    (candidate) => candidate.id === warehouseId
+  );
+  if (!warehouse) throw new Error('Inventory movements require a warehouse.');
+  const direction =
+    document.type === 'purchaseInvoice'
+      ? 'increase'
+      : document.type === 'salesInvoice'
+        ? 'decrease'
+        : document.type === 'inventoryAdjustment'
+          ? document.adjustmentDirection
+          : undefined;
+  if (!direction) {
+    throw new Error(
+      'Inventory movements require a purchase invoice, sales invoice or inventory adjustment.'
     );
   }
-  if (document.type === 'purchaseInvoice') {
-    const amounts = documentInvoiceAmounts(document);
-    const nextOnHand = item.onHand + quantity;
-    const nextUnitCost = Math.round(
-      (item.onHand * item.unitCost + amounts.net) / nextOnHand
+  const warehouseOnHand = warehouseStockQuantity(data, item.sku, warehouse.id);
+  if (direction === 'decrease' && warehouseOnHand < quantity) {
+    throw new Error(
+      `${item.sku} has only ${warehouseOnHand} ${item.unit}(s) on hand at ${warehouse.name}.`
     );
-    return items.map((candidate) =>
+  }
+  const delta = direction === 'increase' ? quantity : -quantity;
+  const warehouseStocks = upsertWarehouseStock(
+    data.warehouseStocks,
+    warehouse.id,
+    item.sku,
+    warehouseOnHand + delta
+  );
+  const nextOnHand = item.onHand + delta;
+  const nextUnitCost =
+    document.type === 'purchaseInvoice'
+      ? Math.round(
+          (item.onHand * item.unitCost + documentInvoiceAmounts(document).net) /
+            nextOnHand
+        )
+      : item.unitCost;
+  return {
+    warehouseStocks,
+    items: data.items.map((candidate) =>
       candidate.sku === item.sku
         ? { ...candidate, onHand: nextOnHand, unitCost: nextUnitCost }
         : candidate
+    ),
+  };
+}
+
+export function validateInventoryAdjustment(
+  data: WorkspaceData,
+  document: Pick<
+    AccountingDocument,
+    | 'type'
+    | 'entries'
+    | 'itemSku'
+    | 'quantity'
+    | 'warehouseId'
+    | 'adjustmentDirection'
+  >
+): string[] {
+  if (document.type !== 'inventoryAdjustment') return [];
+  const errors: string[] = [];
+  const item = data.items.find(
+    (candidate) => candidate.sku === document.itemSku
+  );
+  if (!item) errors.push('Inventory adjustments require a valid item.');
+  const warehouse = data.warehouses.find(
+    (candidate) => candidate.id === document.warehouseId
+  );
+  if (!warehouse) errors.push('Inventory adjustments require a warehouse.');
+  if (
+    document.adjustmentDirection !== 'increase' &&
+    document.adjustmentDirection !== 'decrease'
+  ) {
+    errors.push('Choose whether the adjustment increases or decreases stock.');
+  }
+  if (!Number.isInteger(document.quantity) || (document.quantity ?? 0) <= 0) {
+    errors.push('Inventory adjustments need a positive integer quantity.');
+  }
+  if (!item || !warehouse || !document.adjustmentDirection) {
+    return [...new Set(errors)];
+  }
+  const quantity = document.quantity ?? 0;
+  const expected = quantity * item.unitCost;
+  const inventoryAccount = document.entries.find(
+    (entry) => entry.accountCode === '156'
+  );
+  const expenseAccount = document.entries.find(
+    (entry) => entry.accountCode === '642'
+  );
+  const inventoryValid =
+    document.adjustmentDirection === 'increase'
+      ? inventoryAccount?.debit === expected && inventoryAccount.credit === 0
+      : inventoryAccount?.credit === expected && inventoryAccount.debit === 0;
+  const expenseValid =
+    document.adjustmentDirection === 'increase'
+      ? expenseAccount?.credit === expected && expenseAccount.debit === 0
+      : expenseAccount?.debit === expected && expenseAccount.credit === 0;
+  if (!inventoryValid) {
+    errors.push(
+      `Inventory adjustment must post inventory (156) at ${formatVnd(expected)}.`
     );
   }
-  throw new Error('Inventory movements require a purchase or sales invoice.');
+  if (!expenseValid) {
+    errors.push(
+      `Inventory adjustment must post the adjustment expense (642) at ${formatVnd(expected)}.`
+    );
+  }
+  if (sumEntries(document.entries).debit !== expected) {
+    errors.push('Inventory adjustments cannot contain extra posting amounts.');
+  }
+  if (
+    document.adjustmentDirection === 'decrease' &&
+    warehouseStockQuantity(data, item.sku, warehouse.id) < quantity
+  ) {
+    errors.push(`${item.sku} does not have enough stock at ${warehouse.name}.`);
+  }
+  return [...new Set(errors)];
 }
 
 export function documentInvoiceAmounts(
@@ -376,6 +523,219 @@ export function cashFlowReport(data: WorkspaceData): CashFlowReport {
     report.net += cashDelta;
   }
   return report;
+}
+
+export interface BankReconciliationRow {
+  line: BankStatementLine;
+  matchedDocument?: AccountingDocument;
+  suggestedDocument?: AccountingDocument;
+}
+
+export interface BankReconciliationSummary {
+  matchedLines: number;
+  unmatchedLines: number;
+  ignoredLines: number;
+  unmatchedDocuments: number;
+  statementNet: number;
+  ledgerNet: number;
+}
+
+export function documentCashDelta(
+  document: Pick<AccountingDocument, 'entries'>
+): number {
+  return document.entries
+    .filter(
+      (entry) => entry.accountCode === '111' || entry.accountCode === '112'
+    )
+    .reduce((total, entry) => total + entry.debit - entry.credit, 0);
+}
+
+function cashMovementDocuments(data: WorkspaceData): AccountingDocument[] {
+  return approvedDocuments(data).filter(
+    (document) => documentCashDelta(document) !== 0
+  );
+}
+
+function dateDistanceDays(left: string, right: string): number {
+  const start = Date.parse(`${left}T00:00:00.000Z`);
+  const end = Date.parse(`${right}T00:00:00.000Z`);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) return 999;
+  return Math.abs(Math.floor((end - start) / 86_400_000));
+}
+
+export function validateBankStatementLineInput(
+  data: WorkspaceData,
+  input: Pick<
+    BankStatementLine,
+    'date' | 'reference' | 'description' | 'amount'
+  >
+): string[] {
+  const errors: string[] = [];
+  if (!input.date) errors.push('Bank statement lines require a date.');
+  if (!input.reference.trim())
+    errors.push('Bank statement lines require a reference.');
+  if (!input.description.trim())
+    errors.push('Bank statement lines require a description.');
+  if (!Number.isInteger(input.amount) || input.amount === 0) {
+    errors.push('Bank statement amounts must be non-zero integer đồng.');
+  }
+  if (
+    data.bankStatementLines.some(
+      (line) => line.reference === input.reference.trim()
+    )
+  ) {
+    errors.push(`Statement reference ${input.reference} already exists.`);
+  }
+  return [...new Set(errors)];
+}
+
+export function bankStatementLineMatchesDocument(
+  line: Pick<BankStatementLine, 'amount'>,
+  document: Pick<AccountingDocument, 'entries'>
+): boolean {
+  const delta = documentCashDelta(document);
+  return (
+    delta !== 0 &&
+    Math.abs(delta) === Math.abs(line.amount) &&
+    Math.sign(delta) === Math.sign(line.amount)
+  );
+}
+
+function bankStatementMatchScore(
+  line: BankStatementLine,
+  document: AccountingDocument
+): number {
+  if (!bankStatementLineMatchesDocument(line, document)) return -1;
+  const referenceHit =
+    line.reference.includes(document.number) ||
+    line.description.includes(document.number);
+  const distance = dateDistanceDays(line.date, document.date);
+  if (!referenceHit && distance > 7) return -1;
+  return (referenceHit ? 100 : 0) + Math.max(0, 20 - distance);
+}
+
+export function bankStatementMatchSuggestions(
+  data: WorkspaceData
+): Map<string, string> {
+  const matchedDocumentIds = new Set(
+    data.bankStatementLines
+      .filter((line) => line.status === 'matched' && line.documentId)
+      .map((line) => line.documentId as string)
+  );
+  const availableDocuments = cashMovementDocuments(data).filter(
+    (document) => !matchedDocumentIds.has(document.id)
+  );
+  const suggestions = new Map<string, string>();
+  const used = new Set<string>();
+  const lines = data.bankStatementLines
+    .filter((line) => line.status === 'unmatched')
+    .sort((a, b) => a.date.localeCompare(b.date));
+  for (const line of lines) {
+    const candidates = availableDocuments
+      .filter((document) => !used.has(document.id))
+      .map((document) => ({
+        document,
+        score: bankStatementMatchScore(line, document),
+      }))
+      .filter((candidate) => candidate.score >= 0)
+      .sort((a, b) => b.score - a.score);
+    const best = candidates[0];
+    if (best) {
+      suggestions.set(line.id, best.document.id);
+      used.add(best.document.id);
+    }
+  }
+  return suggestions;
+}
+
+export function validateBankStatementMatch(
+  data: WorkspaceData,
+  lineId: string,
+  documentId: string
+): string[] {
+  const errors: string[] = [];
+  const line = data.bankStatementLines.find(
+    (candidate) => candidate.id === lineId
+  );
+  if (!line) return ['Bank statement line was not found.'];
+  const document = data.documents.find(
+    (candidate) => candidate.id === documentId
+  );
+  if (!document) return ['Cash document was not found.'];
+  if (document.status !== 'approved') {
+    errors.push('Only approved cash documents can be reconciled.');
+  }
+  if (!bankStatementLineMatchesDocument(line, document)) {
+    errors.push(
+      'The statement line and document must have the same signed cash amount.'
+    );
+  }
+  const conflictingLine = data.bankStatementLines.find(
+    (candidate) =>
+      candidate.id !== lineId &&
+      candidate.status === 'matched' &&
+      candidate.documentId === documentId
+  );
+  if (conflictingLine) {
+    errors.push(
+      `${document.number} is already matched to ${conflictingLine.reference}.`
+    );
+  }
+  return [...new Set(errors)];
+}
+
+export function bankReconciliationRows(
+  data: WorkspaceData
+): BankReconciliationRow[] {
+  const suggestions = bankStatementMatchSuggestions(data);
+  return [...data.bankStatementLines]
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .map((line) => ({
+      line,
+      matchedDocument: data.documents.find(
+        (document) => document.id === line.documentId
+      ),
+      suggestedDocument: data.documents.find(
+        (document) => document.id === suggestions.get(line.id)
+      ),
+    }));
+}
+
+export function unmatchedCashMovementDocuments(
+  data: WorkspaceData
+): AccountingDocument[] {
+  const matchedDocumentIds = new Set(
+    data.bankStatementLines
+      .filter((line) => line.status === 'matched' && line.documentId)
+      .map((line) => line.documentId as string)
+  );
+  return cashMovementDocuments(data).filter(
+    (document) => !matchedDocumentIds.has(document.id)
+  );
+}
+
+export function bankReconciliationSummary(
+  data: WorkspaceData
+): BankReconciliationSummary {
+  return {
+    matchedLines: data.bankStatementLines.filter(
+      (line) => line.status === 'matched'
+    ).length,
+    unmatchedLines: data.bankStatementLines.filter(
+      (line) => line.status === 'unmatched'
+    ).length,
+    ignoredLines: data.bankStatementLines.filter(
+      (line) => line.status === 'ignored'
+    ).length,
+    unmatchedDocuments: unmatchedCashMovementDocuments(data).length,
+    statementNet: data.bankStatementLines
+      .filter((line) => line.status !== 'ignored')
+      .reduce((total, line) => total + line.amount, 0),
+    ledgerNet: cashMovementDocuments(data).reduce(
+      (total, document) => total + documentCashDelta(document),
+      0
+    ),
+  };
 }
 
 export function documentSettlementAmount(
@@ -654,6 +1014,15 @@ export function reviewWorkspace(data: WorkspaceData): string[] {
   const lowStock = data.items.filter((item) => item.onHand < item.reorderPoint);
   if (lowStock.length > 0)
     hints.push(`Low stock: ${lowStock.map((item) => item.sku).join(', ')}.`);
+  const reconciliation = bankReconciliationSummary(data);
+  if (reconciliation.unmatchedLines > 0)
+    hints.push(
+      `${reconciliation.unmatchedLines} bank statement line(s) need reconciliation.`
+    );
+  if (reconciliation.unmatchedDocuments > 0)
+    hints.push(
+      `${reconciliation.unmatchedDocuments} approved cash movement(s) have no matched bank statement line.`
+    );
   const agedReceivables = invoiceSettlementRows(data).filter(
     (row) =>
       row.invoice.direction === 'outbound' &&
@@ -697,6 +1066,29 @@ export function formatVnd(amount: number): string {
   }).format(amount);
 }
 
+export function normalizeWorkspaceData(data: WorkspaceData): WorkspaceData {
+  const warehouses =
+    Array.isArray(data.warehouses) && data.warehouses.length > 0
+      ? data.warehouses
+      : [{ id: 'warehouse-main', code: 'MAIN', name: 'Main warehouse' }];
+  const warehouseStocks = Array.isArray(data.warehouseStocks)
+    ? data.warehouseStocks
+    : data.items.map((item) => ({
+        warehouseId: warehouses[0].id,
+        itemSku: item.sku,
+        onHand: item.onHand,
+      }));
+  const bankStatementLines = Array.isArray(data.bankStatementLines)
+    ? data.bankStatementLines
+    : [];
+  return {
+    ...data,
+    warehouses,
+    warehouseStocks,
+    bankStatementLines,
+  };
+}
+
 export function isWorkspaceData(value: unknown): value is WorkspaceData {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Partial<WorkspaceData>;
@@ -707,6 +1099,12 @@ export function isWorkspaceData(value: unknown): value is WorkspaceData {
     Array.isArray(candidate.documents) &&
     Array.isArray(candidate.invoices) &&
     Array.isArray(candidate.items) &&
-    Array.isArray(candidate.fixedAssets)
+    Array.isArray(candidate.fixedAssets) &&
+    (candidate.warehouses === undefined ||
+      Array.isArray(candidate.warehouses)) &&
+    (candidate.warehouseStocks === undefined ||
+      Array.isArray(candidate.warehouseStocks)) &&
+    (candidate.bankStatementLines === undefined ||
+      Array.isArray(candidate.bankStatementLines))
   );
 }

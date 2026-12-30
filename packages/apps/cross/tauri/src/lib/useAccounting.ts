@@ -4,14 +4,19 @@ import { useCallback, useEffect, useState } from 'react';
 
 import {
   applyInventoryMovement,
+  bankStatementMatchSuggestions,
   canTransition,
   canTransitionEInvoice,
   depreciationAmountForMonth,
   documentInvoiceAmounts,
   isWorkspaceData,
   makeId,
+  normalizeWorkspaceData,
+  validateBankStatementLineInput,
+  validateBankStatementMatch,
   validateDocument,
   validateDepreciationDocument,
+  validateInventoryAdjustment,
   validateInvoiceSettlement,
 } from './accounting';
 import { createSeedWorkspace } from './seed';
@@ -30,6 +35,16 @@ export interface AccountingState {
   data: WorkspaceData;
   createDocument: (input: DocumentInput) => string;
   createDepreciationDocument: (assetId: string) => string;
+  createBankStatementLine: (input: {
+    date: string;
+    reference: string;
+    description: string;
+    amount: number;
+  }) => string;
+  autoMatchBankStatementLines: () => number;
+  matchBankStatementLine: (lineId: string, documentId: string) => void;
+  unmatchBankStatementLine: (lineId: string) => void;
+  setBankStatementLineIgnored: (lineId: string, ignored: boolean) => void;
   transitionDocument: (documentId: string, next: DocumentStatus) => void;
   transitionInvoice: (invoiceId: string, next: Invoice['state']) => void;
   exportWorkspace: () => string;
@@ -44,7 +59,7 @@ function parseWorkspace(json: string): WorkspaceData {
       'This file is not a valid Open Accounting workspace export.'
     );
   }
-  return value;
+  return normalizeWorkspaceData(value);
 }
 
 function invoiceForDocument(document: AccountingDocument): Invoice | null {
@@ -128,6 +143,10 @@ export function useAccounting(): AccountingState {
       if (settlementErrors.length > 0) {
         throw new Error(settlementErrors.join(' '));
       }
+      const inventoryErrors = validateInventoryAdjustment(data, input);
+      if (inventoryErrors.length > 0) {
+        throw new Error(inventoryErrors.join(' '));
+      }
       const depreciationErrors = validateDepreciationDocument(data, input);
       if (depreciationErrors.length > 0) {
         throw new Error(depreciationErrors.join(' '));
@@ -209,6 +228,105 @@ export function useAccounting(): AccountingState {
     [data]
   );
 
+  const createBankStatementLine = useCallback(
+    (input: {
+      date: string;
+      reference: string;
+      description: string;
+      amount: number;
+    }) => {
+      const lineInput = {
+        ...input,
+        reference: input.reference.trim(),
+        description: input.description.trim(),
+      };
+      const errors = validateBankStatementLineInput(data, lineInput);
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      const line = {
+        ...lineInput,
+        id: makeId('bank-line'),
+        status: 'unmatched' as const,
+      };
+      setData((current) => ({
+        ...current,
+        bankStatementLines: [line, ...current.bankStatementLines],
+      }));
+      return line.id;
+    },
+    [data]
+  );
+
+  const autoMatchBankStatementLines = useCallback(() => {
+    const suggestions = bankStatementMatchSuggestions(data);
+    setData((current) => {
+      const currentSuggestions = bankStatementMatchSuggestions(current);
+      return {
+        ...current,
+        bankStatementLines: current.bankStatementLines.map((line) => {
+          const documentId = currentSuggestions.get(line.id);
+          return line.status === 'unmatched' && documentId
+            ? { ...line, status: 'matched' as const, documentId }
+            : line;
+        }),
+      };
+    });
+    return suggestions.size;
+  }, [data]);
+
+  const matchBankStatementLine = useCallback(
+    (lineId: string, documentId: string) => {
+      const errors = validateBankStatementMatch(data, lineId, documentId);
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      setData((current) => ({
+        ...current,
+        bankStatementLines: current.bankStatementLines.map((line) =>
+          line.id === lineId
+            ? { ...line, status: 'matched' as const, documentId }
+            : line
+        ),
+      }));
+    },
+    [data]
+  );
+
+  const unmatchBankStatementLine = useCallback((lineId: string) => {
+    setData((current) => ({
+      ...current,
+      bankStatementLines: current.bankStatementLines.map((line) => {
+        if (line.id !== lineId) return line;
+        return {
+          ...line,
+          status: 'unmatched' as const,
+          documentId: undefined,
+        };
+      }),
+    }));
+  }, []);
+
+  const setBankStatementLineIgnored = useCallback(
+    (lineId: string, ignored: boolean) => {
+      setData((current) => ({
+        ...current,
+        bankStatementLines: current.bankStatementLines.map((line) => {
+          if (line.id !== lineId) return line;
+          if (ignored) {
+            return {
+              ...line,
+              status: 'ignored' as const,
+              documentId: undefined,
+            };
+          }
+          return {
+            ...line,
+            status: 'unmatched' as const,
+            documentId: undefined,
+          };
+        }),
+      }));
+    },
+    []
+  );
+
   const transitionDocument = useCallback(
     (documentId: string, next: DocumentStatus) => {
       const document = data.documents.find(
@@ -231,6 +349,10 @@ export function useAccounting(): AccountingState {
         if (settlementErrors.length > 0) {
           throw new Error(settlementErrors.join(' '));
         }
+        const inventoryErrors = validateInventoryAdjustment(data, document);
+        if (inventoryErrors.length > 0) {
+          throw new Error(inventoryErrors.join(' '));
+        }
         const depreciationErrors = validateDepreciationDocument(
           data,
           document,
@@ -239,41 +361,46 @@ export function useAccounting(): AccountingState {
         if (depreciationErrors.length > 0) {
           throw new Error(depreciationErrors.join(' '));
         }
-        applyInventoryMovement(data.items, document);
+        applyInventoryMovement(data, document);
       }
-      setData((current) => ({
-        ...current,
-        items:
+      setData((current) => {
+        const inventoryMovement =
           next === 'approved'
-            ? applyInventoryMovement(current.items, document)
-            : current.items,
-        fixedAssets:
-          next === 'approved' && document.fixedAssetId
-            ? current.fixedAssets.map((asset) =>
-                asset.id === document.fixedAssetId
-                  ? {
-                      ...asset,
-                      elapsedMonths: Math.min(
-                        asset.elapsedMonths + 1,
-                        asset.usefulLifeMonths
-                      ),
-                    }
-                  : asset
-              )
-            : current.fixedAssets,
-        documents: current.documents.map((candidate) =>
-          candidate.id === documentId
-            ? {
-                ...candidate,
-                status: next,
-                approvedAt:
-                  next === 'approved'
-                    ? new Date().toISOString()
-                    : candidate.approvedAt,
-              }
-            : candidate
-        ),
-      }));
+            ? applyInventoryMovement(current, document)
+            : null;
+        return {
+          ...current,
+          items: inventoryMovement?.items ?? current.items,
+          warehouseStocks:
+            inventoryMovement?.warehouseStocks ?? current.warehouseStocks,
+          fixedAssets:
+            next === 'approved' && document.fixedAssetId
+              ? current.fixedAssets.map((asset) =>
+                  asset.id === document.fixedAssetId
+                    ? {
+                        ...asset,
+                        elapsedMonths: Math.min(
+                          asset.elapsedMonths + 1,
+                          asset.usefulLifeMonths
+                        ),
+                      }
+                    : asset
+                )
+              : current.fixedAssets,
+          documents: current.documents.map((candidate) =>
+            candidate.id === documentId
+              ? {
+                  ...candidate,
+                  status: next,
+                  approvedAt:
+                    next === 'approved'
+                      ? new Date().toISOString()
+                      : candidate.approvedAt,
+                }
+              : candidate
+          ),
+        };
+      });
     },
     [data]
   );
@@ -335,6 +462,11 @@ export function useAccounting(): AccountingState {
     data,
     createDocument,
     createDepreciationDocument,
+    createBankStatementLine,
+    autoMatchBankStatementLines,
+    matchBankStatementLine,
+    unmatchBankStatementLine,
+    setBankStatementLineIgnored,
     transitionDocument,
     transitionInvoice,
     exportWorkspace,

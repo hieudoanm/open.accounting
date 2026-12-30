@@ -28,6 +28,8 @@ import {
 
 import {
   accumulatedDepreciation,
+  bankReconciliationRows,
+  bankReconciliationSummary,
   cashFlowReport,
   cashMovement,
   cashPosition,
@@ -44,13 +46,16 @@ import {
   trialBalance,
   trialBalanceTotals,
   validateDocument,
+  warehouseStockSummary,
   type InvoiceSettlementRow,
 } from '@/lib/accounting';
 import { useAccounting } from '@/lib/useAccounting';
 import type {
   AccountingDocument,
+  DocumentInput,
   DocumentStatus,
   DocumentType,
+  InventoryAdjustmentDirection,
   Invoice,
   WorkspaceData,
 } from '@/lib/types';
@@ -89,6 +94,7 @@ const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   payment: 'Payment',
   purchaseInvoice: 'Purchase invoice',
   salesInvoice: 'Sales invoice',
+  inventoryAdjustment: 'Inventory adjustment',
   journal: 'Manual journal',
 };
 
@@ -487,6 +493,264 @@ function OpenInvoiceSettlementTable({
   );
 }
 
+function BankReconciliationCard({
+  data,
+  onAdd,
+  onAutoMatch,
+  onMatch,
+  onUnmatch,
+  onIgnore,
+}: {
+  data: WorkspaceData;
+  onAdd: (input: {
+    date: string;
+    reference: string;
+    description: string;
+    amount: number;
+  }) => void;
+  onAutoMatch: () => void;
+  onMatch: (lineId: string, documentId: string) => void;
+  onUnmatch: (lineId: string) => void;
+  onIgnore: (lineId: string, ignored: boolean) => void;
+}) {
+  const [lineFormOpen, setLineFormOpen] = useState(false);
+  const [lineDate, setLineDate] = useState(
+    new Date().toISOString().slice(0, 10)
+  );
+  const [lineReference, setLineReference] = useState('');
+  const [lineDescription, setLineDescription] = useState('');
+  const [lineAmount, setLineAmount] = useState('');
+  const rows = bankReconciliationRows(data);
+  const summary = bankReconciliationSummary(data);
+  const suggestedCount = rows.filter((row) => row.suggestedDocument).length;
+  const submitLine = (event: FormEvent) => {
+    event.preventDefault();
+    const amount = Number.parseInt(
+      lineAmount.replaceAll('.', '').replaceAll(',', ''),
+      10
+    );
+    try {
+      onAdd({
+        date: lineDate,
+        reference: lineReference,
+        description: lineDescription,
+        amount,
+      });
+      setLineReference('');
+      setLineDescription('');
+      setLineAmount('');
+      setLineFormOpen(false);
+    } catch (cause) {
+      window.alert(
+        cause instanceof Error ? cause.message : 'Could not add statement line.'
+      );
+    }
+  };
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black">Bank reconciliation</h2>
+          <p className="text-base-content/50 mt-1 text-sm">
+            Match captured statement lines with approved cash movements.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="badge badge-success badge-outline">
+            {summary.matchedLines} matched
+          </span>
+          <span className="badge badge-warning badge-outline">
+            {summary.unmatchedLines} unmatched lines
+          </span>
+          <span className="badge badge-outline">
+            {summary.unmatchedDocuments} unmatched ledger movements
+          </span>
+          <button
+            className="btn btn-sm btn-ghost"
+            onClick={() => setLineFormOpen((open) => !open)}>
+            Add line
+          </button>
+          <button
+            className="btn btn-sm btn-outline"
+            disabled={suggestedCount === 0}
+            onClick={onAutoMatch}>
+            Auto-match {suggestedCount ? `(${suggestedCount})` : ''}
+          </button>
+        </div>
+      </div>
+      {lineFormOpen ? (
+        <form
+          className="bg-base-200 mt-4 grid gap-3 rounded-2xl p-4 md:grid-cols-5"
+          onSubmit={submitLine}>
+          <label className="form-control">
+            <span className="label-text mb-1 text-xs font-bold">Date</span>
+            <input
+              className="input input-sm input-bordered w-full font-mono"
+              type="date"
+              value={lineDate}
+              onChange={(event) => setLineDate(event.target.value)}
+              required
+            />
+          </label>
+          <label className="form-control">
+            <span className="label-text mb-1 text-xs font-bold">Reference</span>
+            <input
+              className="input input-sm input-bordered w-full font-mono"
+              value={lineReference}
+              onChange={(event) => setLineReference(event.target.value)}
+              required
+            />
+          </label>
+          <label className="form-control md:col-span-2">
+            <span className="label-text mb-1 text-xs font-bold">
+              Description
+            </span>
+            <input
+              className="input input-sm input-bordered w-full"
+              value={lineDescription}
+              onChange={(event) => setLineDescription(event.target.value)}
+              required
+            />
+          </label>
+          <label className="form-control">
+            <span className="label-text mb-1 text-xs font-bold">
+              Signed amount
+            </span>
+            <input
+              className="input input-sm input-bordered w-full font-mono"
+              inputMode="numeric"
+              value={lineAmount}
+              onChange={(event) => setLineAmount(event.target.value)}
+              placeholder="-2500000"
+              required
+            />
+          </label>
+          <div className="flex justify-end gap-2 md:col-span-5">
+            <button
+              type="button"
+              className="btn btn-sm btn-ghost"
+              onClick={() => setLineFormOpen(false)}>
+              Cancel
+            </button>
+            <button type="submit" className="btn btn-sm btn-primary">
+              Add statement line
+            </button>
+          </div>
+        </form>
+      ) : null}
+      {rows.length === 0 ? (
+        <div className="mt-4">
+          <EmptyState
+            title="No bank statement lines"
+            body="Captured bank statement lines will appear here for offline reconciliation."
+          />
+        </div>
+      ) : (
+        <div className="mt-4 overflow-x-auto">
+          <table className="table-sm table whitespace-nowrap">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Reference</th>
+                <th>Description</th>
+                <th className="text-right">Amount</th>
+                <th>Status</th>
+                <th>Document</th>
+                <th>Suggestion</th>
+                <th className="text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(({ line, matchedDocument, suggestedDocument }) => (
+                <tr key={line.id}>
+                  <td className="font-mono">{line.date}</td>
+                  <td className="font-mono font-bold">{line.reference}</td>
+                  <td className="max-w-xs truncate">{line.description}</td>
+                  <td
+                    className={cx(
+                      'text-right font-mono font-bold',
+                      line.amount >= 0 ? 'text-success' : 'text-error'
+                    )}>
+                    {line.amount >= 0 ? '+' : '−'}
+                    {formatVnd(Math.abs(line.amount))}
+                  </td>
+                  <td>
+                    <span
+                      className={cx(
+                        'badge badge-sm font-semibold',
+                        line.status === 'matched'
+                          ? 'badge-success'
+                          : line.status === 'ignored'
+                            ? 'badge-neutral'
+                            : 'badge-warning'
+                      )}>
+                      {line.status}
+                    </span>
+                  </td>
+                  <td className="font-mono">
+                    {matchedDocument?.number ?? '—'}
+                  </td>
+                  <td className="font-mono">
+                    {line.status === 'unmatched'
+                      ? (suggestedDocument?.number ?? '—')
+                      : '—'}
+                  </td>
+                  <td>
+                    <div className="flex justify-end gap-1">
+                      {line.status === 'unmatched' && suggestedDocument ? (
+                        <button
+                          className="btn btn-xs btn-primary"
+                          onClick={() =>
+                            onMatch(line.id, suggestedDocument.id)
+                          }>
+                          Match
+                        </button>
+                      ) : null}
+                      {line.status === 'matched' ? (
+                        <button
+                          className="btn btn-xs btn-ghost"
+                          onClick={() => onUnmatch(line.id)}>
+                          Unmatch
+                        </button>
+                      ) : null}
+                      {line.status === 'ignored' ? (
+                        <button
+                          className="btn btn-xs btn-ghost"
+                          onClick={() => onIgnore(line.id, false)}>
+                          Restore
+                        </button>
+                      ) : (
+                        <button
+                          className="btn btn-xs btn-ghost"
+                          onClick={() => onIgnore(line.id, true)}>
+                          Ignore
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="font-bold">
+                <td colSpan={3}>Net statement movement</td>
+                <td className="text-right font-mono">
+                  {formatVnd(summary.statementNet)}
+                </td>
+                <td colSpan={2}>Ledger movement</td>
+                <td className="text-right font-mono">
+                  {formatVnd(summary.ledgerNet)}
+                </td>
+                <td />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function DocumentDetailModal({
   data,
   document,
@@ -506,6 +770,12 @@ function DocumentDetailModal({
   );
   const fixedAsset = data.fixedAssets.find(
     (candidate) => candidate.id === document.fixedAssetId
+  );
+  const inventoryItem = data.items.find(
+    (candidate) => candidate.sku === document.itemSku
+  );
+  const warehouse = data.warehouses.find(
+    (candidate) => candidate.id === document.warehouseId
   );
   return (
     <div
@@ -643,6 +913,26 @@ function DocumentDetailModal({
                 {fixedAsset ? `${fixedAsset.code} · ${fixedAsset.name}` : '—'}
               </p>
             </div>
+            <div className="bg-base-200 rounded-2xl p-4">
+              <p className="text-base-content/45 text-xs font-bold uppercase">
+                Inventory item
+              </p>
+              <p className="mt-1 font-mono">
+                {inventoryItem
+                  ? `${inventoryItem.sku} × ${document.quantity ?? 0}`
+                  : '—'}
+              </p>
+            </div>
+            <div className="bg-base-200 rounded-2xl p-4">
+              <p className="text-base-content/45 text-xs font-bold uppercase">
+                Warehouse
+              </p>
+              <p className="mt-1 font-mono">
+                {warehouse
+                  ? `${warehouse.code} · ${document.adjustmentDirection ?? 'movement'}`
+                  : '—'}
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -661,23 +951,7 @@ function NewDocumentModal({
   initialNumber: string;
   initialDate: string;
   onClose: () => void;
-  onCreate: (input: {
-    type: DocumentType;
-    number: string;
-    date: string;
-    partyId?: string;
-    description: string;
-    itemSku?: string;
-    quantity?: number;
-    settlementInvoiceId?: string;
-    entries: Array<{
-      id: string;
-      accountCode: string;
-      debit: number;
-      credit: number;
-      memo: string;
-    }>;
-  }) => void;
+  onCreate: (input: DocumentInput) => void;
 }) {
   const [type, setType] = useState<DocumentType>('receipt');
   const [number, setNumber] = useState(initialNumber);
@@ -688,6 +962,9 @@ function NewDocumentModal({
   const [vatRate, setVatRate] = useState(10);
   const [itemSku, setItemSku] = useState('');
   const [quantity, setQuantity] = useState('1');
+  const [warehouseId, setWarehouseId] = useState(data.warehouses[0]?.id ?? '');
+  const [adjustmentDirection, setAdjustmentDirection] =
+    useState<InventoryAdjustmentDirection>('decrease');
   const [settlementInvoiceId, setSettlementInvoiceId] = useState('');
   const [error, setError] = useState('');
 
@@ -696,6 +973,7 @@ function NewDocumentModal({
     payment: ['642', '112'],
     purchaseInvoice: ['156', '331'],
     salesInvoice: ['131', '511'],
+    inventoryAdjustment: ['642', '156'],
     journal: ['642', '112'],
   };
   const [debitAccount, setDebitAccount] = useState(defaults.receipt[0]);
@@ -734,35 +1012,53 @@ function NewDocumentModal({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setError('');
-    const value = Number.parseInt(
+    const invoiceType = type === 'purchaseInvoice' || type === 'salesInvoice';
+    const adjustmentType = type === 'inventoryAdjustment';
+    const inventoryMovementType = invoiceType || adjustmentType;
+    const movementQuantity = Number.parseInt(quantity, 10);
+    const selectedItem = data.items.find((item) => item.sku === itemSku);
+    const parsedAmount = Number.parseInt(
       amount.replaceAll('.', '').replaceAll(',', ''),
       10
     );
-    if (!Number.isInteger(value) || value <= 0) {
+    const value = adjustmentType
+      ? (selectedItem?.unitCost ?? 0) * movementQuantity
+      : parsedAmount;
+    if (!adjustmentType && (!Number.isInteger(value) || value <= 0)) {
       setError('Enter a positive integer đồng amount.');
       return;
     }
     try {
-      const invoiceType = type === 'purchaseInvoice' || type === 'salesInvoice';
       if (invoiceType && !partyId) {
         setError('Invoice documents require a customer or supplier.');
         return;
       }
-      const net = invoiceType ? Math.round(value / (1 + vatRate / 100)) : value;
-      const vat = invoiceType ? value - net : 0;
-      const movementQuantity = Number.parseInt(quantity, 10);
+      if (adjustmentType && !itemSku) {
+        setError('Inventory adjustments require an item.');
+        return;
+      }
+      if (inventoryMovementType && itemSku && !warehouseId) {
+        setError('Choose a warehouse for the stock movement.');
+        return;
+      }
       if (
+        inventoryMovementType &&
         itemSku &&
         (!Number.isInteger(movementQuantity) || movementQuantity <= 0)
       ) {
         setError('Enter a positive integer inventory quantity.');
         return;
       }
-      const selectedItem = data.items.find((item) => item.sku === itemSku);
       if (itemSku && !selectedItem) {
         setError('Choose a valid inventory item.');
         return;
       }
+      if (adjustmentType && (!selectedItem || value <= 0)) {
+        setError('Inventory adjustments require a valid item and quantity.');
+        return;
+      }
+      const net = invoiceType ? Math.round(value / (1 + vatRate / 100)) : value;
+      const vat = invoiceType ? value - net : 0;
       const costOfGoods =
         type === 'salesInvoice' && selectedItem && itemSku
           ? selectedItem.unitCost * movementQuantity
@@ -786,82 +1082,128 @@ function NewDocumentModal({
               },
             ]
           : [];
-      const entries = invoiceType
-        ? type === 'salesInvoice'
+      const adjustmentEntries = adjustmentType
+        ? adjustmentDirection === 'increase'
           ? [
               {
-                id: 'line-receivable',
-                accountCode: debitAccount,
+                id: 'line-inventory-in',
+                accountCode: '156',
                 debit: value,
                 credit: 0,
-                memo: description || 'Invoice gross amount',
+                memo: description || 'Inventory increase',
               },
               {
-                id: 'line-revenue',
-                accountCode: creditAccount,
+                id: 'line-adjustment-credit',
+                accountCode: '642',
                 debit: 0,
-                credit: net,
-                memo: description || 'Net revenue',
+                credit: value,
+                memo: 'Inventory adjustment offset',
               },
-              {
-                id: 'line-output-vat',
-                accountCode: '3331',
-                debit: 0,
-                credit: vat,
-                memo: 'Output VAT',
-              },
-              ...inventoryCostEntries,
             ]
           : [
               {
-                id: 'line-inventory',
+                id: 'line-adjustment-expense',
+                accountCode: '642',
+                debit: value,
+                credit: 0,
+                memo: description || 'Inventory decrease',
+              },
+              {
+                id: 'line-inventory-out',
+                accountCode: '156',
+                debit: 0,
+                credit: value,
+                memo: 'Inventory adjustment issue',
+              },
+            ]
+        : [];
+      const entries = adjustmentType
+        ? adjustmentEntries
+        : invoiceType
+          ? type === 'salesInvoice'
+            ? [
+                {
+                  id: 'line-receivable',
+                  accountCode: debitAccount,
+                  debit: value,
+                  credit: 0,
+                  memo: description || 'Invoice gross amount',
+                },
+                {
+                  id: 'line-revenue',
+                  accountCode: creditAccount,
+                  debit: 0,
+                  credit: net,
+                  memo: description || 'Net revenue',
+                },
+                {
+                  id: 'line-output-vat',
+                  accountCode: '3331',
+                  debit: 0,
+                  credit: vat,
+                  memo: 'Output VAT',
+                },
+                ...inventoryCostEntries,
+              ]
+            : [
+                {
+                  id: 'line-inventory',
+                  accountCode: debitAccount,
+                  debit: net,
+                  credit: 0,
+                  memo: description || 'Net purchase',
+                },
+                {
+                  id: 'line-input-vat',
+                  accountCode: '33311',
+                  debit: vat,
+                  credit: 0,
+                  memo: 'Input VAT',
+                },
+                {
+                  id: 'line-payable',
+                  accountCode: creditAccount,
+                  debit: 0,
+                  credit: value,
+                  memo: description || 'Supplier payable',
+                },
+              ]
+          : [
+              {
+                id: 'line-debit',
                 accountCode: debitAccount,
-                debit: net,
+                debit: value,
                 credit: 0,
-                memo: description || 'Net purchase',
+                memo: description || 'Debit line',
               },
               {
-                id: 'line-input-vat',
-                accountCode: '33311',
-                debit: vat,
-                credit: 0,
-                memo: 'Input VAT',
-              },
-              {
-                id: 'line-payable',
+                id: 'line-credit',
                 accountCode: creditAccount,
                 debit: 0,
                 credit: value,
-                memo: description || 'Supplier payable',
+                memo: description || 'Credit line',
               },
-            ]
-        : [
-            {
-              id: 'line-debit',
-              accountCode: debitAccount,
-              debit: value,
-              credit: 0,
-              memo: description || 'Debit line',
-            },
-            {
-              id: 'line-credit',
-              accountCode: creditAccount,
-              debit: 0,
-              credit: value,
-              memo: description || 'Credit line',
-            },
-          ];
+            ];
       onCreate({
         type,
         number,
         date,
-        partyId: partyId || undefined,
+        partyId:
+          type === 'inventoryAdjustment' ? undefined : partyId || undefined,
         description,
-        itemSku: invoiceType && itemSku ? itemSku : undefined,
+        itemSku:
+          inventoryMovementType && itemSku && selectedItem
+            ? itemSku
+            : undefined,
         quantity:
-          invoiceType && itemSku && movementQuantity > 0
+          inventoryMovementType && itemSku && movementQuantity > 0
             ? movementQuantity
             : undefined,
+        warehouseId:
+          inventoryMovementType && itemSku && warehouseId
+            ? warehouseId
+            : undefined,
+        adjustmentDirection: adjustmentType ? adjustmentDirection : undefined,
         settlementInvoiceId:
           (type === 'receipt' || type === 'payment') && settlementInvoiceId
             ? settlementInvoiceId
@@ -911,13 +1253,26 @@ function NewDocumentModal({
                   const next = event.target.value as DocumentType;
                   setType(next);
                   setSettlementInvoiceId('');
-                  setDebitAccount(defaults[next][0]);
-                  setCreditAccount(defaults[next][1]);
+                  if (next === 'inventoryAdjustment') setPartyId('');
+                  if (next === 'inventoryAdjustment') {
+                    setDebitAccount(
+                      adjustmentDirection === 'increase' ? '156' : '642'
+                    );
+                    setCreditAccount(
+                      adjustmentDirection === 'increase' ? '642' : '156'
+                    );
+                  } else {
+                    setDebitAccount(defaults[next][0]);
+                    setCreditAccount(defaults[next][1]);
+                  }
                 }}>
                 <option value="receipt">Receipt</option>
                 <option value="payment">Payment</option>
                 <option value="purchaseInvoice">Purchase invoice</option>
                 <option value="salesInvoice">Sales invoice</option>
+                <option value="inventoryAdjustment">
+                  Inventory adjustment
+                </option>
                 <option value="journal">Manual journal</option>
               </select>
             </label>
@@ -945,6 +1300,7 @@ function NewDocumentModal({
               <select
                 className="select select-bordered w-full"
                 value={partyId}
+                disabled={type === 'inventoryAdjustment'}
                 onChange={(event) => {
                   setPartyId(event.target.value);
                   setSettlementInvoiceId('');
@@ -1001,7 +1357,9 @@ function NewDocumentModal({
                 className="select select-bordered w-full font-mono"
                 value={debitAccount}
                 onChange={(event) => setDebitAccount(event.target.value)}
-                disabled={Boolean(settlementInvoiceId)}>
+                disabled={
+                  Boolean(settlementInvoiceId) || type === 'inventoryAdjustment'
+                }>
                 {data.accounts.map((account) => (
                   <option key={account.code} value={account.code}>
                     {account.code} · {account.name}
@@ -1017,7 +1375,9 @@ function NewDocumentModal({
                 className="select select-bordered w-full font-mono"
                 value={creditAccount}
                 onChange={(event) => setCreditAccount(event.target.value)}
-                disabled={Boolean(settlementInvoiceId)}>
+                disabled={
+                  Boolean(settlementInvoiceId) || type === 'inventoryAdjustment'
+                }>
                 {data.accounts.map((account) => (
                   <option key={account.code} value={account.code}>
                     {account.code} · {account.name}
@@ -1039,7 +1399,9 @@ function NewDocumentModal({
                 </select>
               </label>
             ) : null}
-            {type === 'purchaseInvoice' || type === 'salesInvoice' ? (
+            {type === 'purchaseInvoice' ||
+            type === 'salesInvoice' ||
+            type === 'inventoryAdjustment' ? (
               <>
                 <label className="form-control">
                   <span className="label-text mb-1 font-semibold">
@@ -1049,7 +1411,11 @@ function NewDocumentModal({
                     className="select select-bordered w-full"
                     value={itemSku}
                     onChange={(event) => setItemSku(event.target.value)}>
-                    <option value="">No stock movement</option>
+                    <option value="">
+                      {type === 'inventoryAdjustment'
+                        ? 'Choose item'
+                        : 'No stock movement'}
+                    </option>
                     {data.items.map((item) => (
                       <option key={item.sku} value={item.sku}>
                         {item.sku} · {item.name}
@@ -1069,32 +1435,83 @@ function NewDocumentModal({
                     disabled={!itemSku}
                   />
                   <span className="label-text-alt text-base-content/45 mt-1">
-                    Purchases use weighted-average cost; sales check available
-                    stock at approval.
+                    {type === 'inventoryAdjustment'
+                      ? 'Adjustment value is calculated from the current weighted-average cost.'
+                      : 'Purchases use weighted-average cost; sales check warehouse stock at approval.'}
                   </span>
                 </label>
+                <label className="form-control">
+                  <span className="label-text mb-1 font-semibold">
+                    Warehouse
+                  </span>
+                  <select
+                    className="select select-bordered w-full"
+                    value={warehouseId}
+                    onChange={(event) => setWarehouseId(event.target.value)}
+                    disabled={!itemSku}>
+                    {data.warehouses.map((warehouse) => (
+                      <option key={warehouse.id} value={warehouse.id}>
+                        {warehouse.code} · {warehouse.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {type === 'inventoryAdjustment' ? (
+                  <label className="form-control">
+                    <span className="label-text mb-1 font-semibold">
+                      Adjustment direction
+                    </span>
+                    <select
+                      className="select select-bordered w-full"
+                      value={adjustmentDirection}
+                      onChange={(event) => {
+                        const next = event.target
+                          .value as InventoryAdjustmentDirection;
+                        setAdjustmentDirection(next);
+                        setDebitAccount(next === 'increase' ? '156' : '642');
+                        setCreditAccount(next === 'increase' ? '642' : '156');
+                      }}>
+                      <option value="decrease">Decrease stock</option>
+                      <option value="increase">Increase stock</option>
+                    </select>
+                  </label>
+                ) : null}
+                {type === 'inventoryAdjustment' ? (
+                  <div className="bg-base-200 rounded-2xl p-4 text-sm md:col-span-2">
+                    Calculated adjustment value:{' '}
+                    <span className="font-mono font-bold">
+                      {formatVnd(
+                        (data.items.find((item) => item.sku === itemSku)
+                          ?.unitCost ?? 0) *
+                          (Number.parseInt(quantity, 10) || 0)
+                      )}
+                    </span>
+                  </div>
+                ) : null}
               </>
             ) : null}
-            <label className="form-control md:col-span-2">
-              <span className="label-text mb-1 font-semibold">
-                {type === 'purchaseInvoice' || type === 'salesInvoice'
-                  ? 'Gross amount (integer đồng)'
-                  : 'Amount (integer đồng)'}
-              </span>
-              <input
-                className="input input-bordered w-full font-mono"
-                inputMode="numeric"
-                value={amount}
-                onChange={(event) => setAmount(event.target.value)}
-                placeholder="1000000"
-                required
-              />
-              {type === 'purchaseInvoice' || type === 'salesInvoice' ? (
-                <span className="label-text-alt text-base-content/45 mt-1">
-                  This gross amount is split into net and integer VAT lines.
+            {type !== 'inventoryAdjustment' ? (
+              <label className="form-control md:col-span-2">
+                <span className="label-text mb-1 font-semibold">
+                  {type === 'purchaseInvoice' || type === 'salesInvoice'
+                    ? 'Gross amount (integer đồng)'
+                    : 'Amount (integer đồng)'}
                 </span>
-              ) : null}
-            </label>
+                <input
+                  className="input input-bordered w-full font-mono"
+                  inputMode="numeric"
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  placeholder="1000000"
+                  required
+                />
+                {type === 'purchaseInvoice' || type === 'salesInvoice' ? (
+                  <span className="label-text-alt text-base-content/45 mt-1">
+                    This gross amount is split into net and integer VAT lines.
+                  </span>
+                ) : null}
+              </label>
+            ) : null}
           </div>
           {error ? (
             <div className="alert alert-error mt-4 text-sm">{error}</div>
@@ -1431,10 +1848,6 @@ function Reports({ data }: { data: WorkspaceData }) {
   );
 }
 
-function PlaceholderModule({ title, body }: { title: string; body: string }) {
-  return <EmptyState title={title} body={body} />;
-}
-
 export default function AccountingApp() {
   const accounting = useAccounting();
   const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
@@ -1528,6 +1941,46 @@ export default function AccountingApp() {
     }
   };
 
+  const autoMatchBank = () => {
+    try {
+      accounting.autoMatchBankStatementLines();
+    } catch (cause) {
+      window.alert(
+        cause instanceof Error ? cause.message : 'Auto-matching failed.'
+      );
+    }
+  };
+
+  const matchBankLine = (lineId: string, documentId: string) => {
+    try {
+      accounting.matchBankStatementLine(lineId, documentId);
+    } catch (cause) {
+      window.alert(
+        cause instanceof Error ? cause.message : 'Bank matching failed.'
+      );
+    }
+  };
+
+  const unmatchBankLine = (lineId: string) => {
+    try {
+      accounting.unmatchBankStatementLine(lineId);
+    } catch (cause) {
+      window.alert(
+        cause instanceof Error ? cause.message : 'Bank unmatching failed.'
+      );
+    }
+  };
+
+  const ignoreBankLine = (lineId: string, ignored: boolean) => {
+    try {
+      accounting.setBankStatementLineIgnored(lineId, ignored);
+    } catch (cause) {
+      window.alert(
+        cause instanceof Error ? cause.message : 'Bank line update failed.'
+      );
+    }
+  };
+
   const transitionInvoiceState = (
     invoiceId: string,
     next: Invoice['state']
@@ -1585,13 +2038,22 @@ export default function AccountingApp() {
           />
         </div>
         <div className="mt-4">
-          <DocumentsTable
+          <BankReconciliationCard
             data={data}
-            documents={documentsByType(['receipt', 'payment'])}
-            onTransition={transition}
-            onView={setSelectedDocumentId}
+            onAdd={accounting.createBankStatementLine}
+            onAutoMatch={autoMatchBank}
+            onMatch={matchBankLine}
+            onUnmatch={unmatchBankLine}
+            onIgnore={ignoreBankLine}
           />
         </div>
+        <h2 className="mt-6 mb-3 text-lg font-black">Cash documents</h2>
+        <DocumentsTable
+          data={data}
+          documents={documentsByType(['receipt', 'payment'])}
+          onTransition={transition}
+          onView={setSelectedDocumentId}
+        />
       </>
     );
   } else if (activeModule === 'purchasing') {
@@ -1745,43 +2207,81 @@ export default function AccountingApp() {
     );
   } else if (activeModule === 'inventory') {
     content = (
-      <Card>
-        <div className="overflow-x-auto">
-          <table className="table-sm table">
-            <thead>
-              <tr>
-                <th>SKU</th>
-                <th>Item</th>
-                <th className="text-right">On hand</th>
-                <th className="text-right">Reorder point</th>
-                <th className="text-right">Unit cost</th>
-                <th className="text-right">Value</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.items.map((item) => (
-                <tr key={item.sku}>
-                  <td className="font-mono font-bold">{item.sku}</td>
-                  <td>
-                    {item.name}
-                    <span className="text-base-content/40 ml-2">
-                      {item.unit}
-                    </span>
-                  </td>
-                  <td className="text-right font-mono">{item.onHand}</td>
-                  <td className="text-right font-mono">{item.reorderPoint}</td>
-                  <td className="text-right font-mono">
-                    {formatVnd(item.unitCost)}
-                  </td>
-                  <td className="text-right font-mono font-bold">
-                    {formatVnd(item.onHand * item.unitCost)}
-                  </td>
+      <>
+        <Card>
+          <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-black">Warehouse stock</h2>
+              <p className="text-base-content/50 mt-1 text-sm">
+                Aggregate item balances with warehouse-level availability.
+              </p>
+            </div>
+            <span className="badge badge-outline">
+              {data.warehouses.length} warehouse(s)
+            </span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="table-sm table whitespace-nowrap">
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Item</th>
+                  <th>Warehouses</th>
+                  <th className="text-right">On hand</th>
+                  <th className="text-right">Reorder point</th>
+                  <th className="text-right">Unit cost</th>
+                  <th className="text-right">Value</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+              </thead>
+              <tbody>
+                {data.items.map((item) => (
+                  <tr key={item.sku}>
+                    <td className="font-mono font-bold">{item.sku}</td>
+                    <td>
+                      {item.name}
+                      <span className="text-base-content/40 ml-2">
+                        {item.unit}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="flex flex-wrap gap-1">
+                        {warehouseStockSummary(data, item.sku).map(
+                          ({ warehouse, onHand }) => (
+                            <span
+                              key={warehouse.id}
+                              className="badge badge-outline badge-sm font-mono">
+                              {warehouse.code} {onHand}
+                            </span>
+                          )
+                        )}
+                      </div>
+                    </td>
+                    <td className="text-right font-mono">{item.onHand}</td>
+                    <td className="text-right font-mono">
+                      {item.reorderPoint}
+                    </td>
+                    <td className="text-right font-mono">
+                      {formatVnd(item.unitCost)}
+                    </td>
+                    <td className="text-right font-mono font-bold">
+                      {formatVnd(item.onHand * item.unitCost)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+        <h2 className="mt-6 mb-3 text-lg font-black">
+          Inventory adjustment documents
+        </h2>
+        <DocumentsTable
+          data={data}
+          documents={documentsByType(['inventoryAdjustment'])}
+          onTransition={transition}
+          onView={setSelectedDocumentId}
+        />
+      </>
     );
   } else if (activeModule === 'tax') {
     const tax = taxSummary(data);
@@ -2054,14 +2554,6 @@ export default function AccountingApp() {
             action={undefined}
           />
           {content}
-          {activeModule === 'inventory' ? (
-            <div className="mt-4">
-              <PlaceholderModule
-                title="Vertical slice in progress"
-                body="Item master data is visible now; warehouse-aware movements and stock adjustment documents are planned next."
-              />
-            </div>
-          ) : null}
         </div>
       </main>
       {mobileNavOpen ? (

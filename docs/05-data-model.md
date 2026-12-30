@@ -8,10 +8,11 @@ schema key for future migrations.
 - **Account** — TT99/2025 chart of accounts entry: code, name, category (asset,
   liability, equity, revenue, expense), normal balance side
 - **Document** — a business document (receipt, payment, purchase invoice, sales
-  invoice, manual journal) with status (draft, pending approval, approved,
-  cancelled) and e-invoice lifecycle state where applicable; receipts and
-  payments can reference the invoice they settle; depreciation journals can
-  reference their fixed asset
+  invoice, inventory adjustment, manual journal) with status (draft, pending
+  approval, approved, cancelled) and e-invoice lifecycle state where applicable;
+  receipts and payments can reference the invoice they settle; depreciation
+  journals can reference their fixed asset; stock-moving documents can reference
+  their warehouse
 - **Invoice** — a linked inbound/outbound e-invoice record carrying net and VAT
   amounts, lifecycle state and optional source-document reference
 - **Entry** — double-entry posting lines: account, debit/credit amounts in
@@ -19,6 +20,10 @@ schema key for future migrations.
 - **Party** — customers and suppliers with tax codes
 - **Item** — inventory items; **Asset** — fixed assets with depreciation
   schedule parameters
+- **Warehouse** — stock locations; **WarehouseStock** — per-item, per-warehouse
+  quantities whose aggregate backs the item balance
+- **BankStatementLine** — a signed bank movement with a reference, description
+  and reconciliation status (unmatched, matched, ignored)
 
 ## Invariants
 
@@ -33,3 +38,10 @@ schema key for future migrations.
   approved linked settlements; draft and pending documents never affect them
 - A fixed asset may have at most one non-cancelled depreciation journal per
   month; approving that journal increments elapsed useful life by one month
+- Warehouse stock may not become negative; sales and decrease adjustments check
+  availability in the selected warehouse, not only aggregate item stock
+- Inventory adjustments require an item, warehouse, direction and exact integer
+  posting value derived from quantity times weighted-average unit cost
+- A bank statement line can match at most one approved cash document, and a cash
+  document can match at most one statement line; matches require the same signed
+  integer cash amount

@@ -112,6 +112,8 @@ try {
   await save('15-new-document.png');
   await page.getByLabel('Type').selectOption('salesInvoice');
   await save('16-new-sales-invoice.png');
+  await page.getByLabel('Type').selectOption('inventoryAdjustment');
+  await save('17-new-inventory-adjustment.png');
 
   await browser.close();
 } finally {

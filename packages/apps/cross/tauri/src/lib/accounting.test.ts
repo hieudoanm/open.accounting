@@ -4,6 +4,8 @@ import {
   accumulatedDepreciation,
   applyInventoryMovement,
   approvedDocuments,
+  bankReconciliationSummary,
+  bankStatementMatchSuggestions,
   canTransition,
   canTransitionEInvoice,
   cashFlowReport,
@@ -21,13 +23,20 @@ import {
   isWorkspaceData,
   monthlyDepreciation,
   netBookValue,
+  normalizeWorkspaceData,
   reviewWorkspace,
+  sumEntries,
+  unmatchedCashMovementDocuments,
   taxSummary,
   trialBalance,
   trialBalanceTotals,
+  validateBankStatementLineInput,
+  validateBankStatementMatch,
   validateDocument,
   validateDepreciationDocument,
+  validateInventoryAdjustment,
   validateInvoiceSettlement,
+  warehouseStockQuantity,
 } from './accounting';
 import { TT99_ACCOUNTS } from './accounts';
 import { createSeedWorkspace } from './seed';
@@ -214,13 +223,20 @@ describe('operational summaries', () => {
       (document) => document.id === 'doc-purchase-1'
     );
     expect(purchase).toBeDefined();
-    const moved = applyInventoryMovement(workspace.items, {
+    const moved = applyInventoryMovement(workspace, {
       ...purchase!,
       itemSku: 'SKU-001',
       quantity: 10,
+      warehouseId: 'warehouse-main',
     });
-    const item = moved.find((candidate) => candidate.sku === 'SKU-001');
+    const item = moved.items.find((candidate) => candidate.sku === 'SKU-001');
     expect(item?.onHand).toBe(830);
+    expect(
+      moved.warehouseStocks.find(
+        (stock) =>
+          stock.itemSku === 'SKU-001' && stock.warehouseId === 'warehouse-main'
+      )?.onHand
+    ).toBe(810);
     expect(item?.unitCost).toBe(
       Math.round((820 * 145_000 + 420_000_000) / 830)
     );
@@ -231,19 +247,206 @@ describe('operational summaries', () => {
       (document) => document.id === 'doc-sale-1'
     );
     expect(sale).toBeDefined();
-    const moved = applyInventoryMovement(workspace.items, {
+    const moved = applyInventoryMovement(workspace, {
       ...sale!,
       itemSku: 'SKU-001',
       quantity: 20,
+      warehouseId: 'warehouse-main',
     });
-    expect(moved.find((item) => item.sku === 'SKU-001')?.onHand).toBe(800);
+    expect(moved.items.find((item) => item.sku === 'SKU-001')?.onHand).toBe(
+      800
+    );
+    expect(
+      moved.warehouseStocks.find(
+        (stock) =>
+          stock.itemSku === 'SKU-001' && stock.warehouseId === 'warehouse-main'
+      )?.onHand
+    ).toBe(780);
     expect(() =>
-      applyInventoryMovement(workspace.items, {
+      applyInventoryMovement(workspace, {
         ...sale!,
         itemSku: 'SKU-001',
         quantity: 10_000,
+        warehouseId: 'warehouse-main',
       })
-    ).toThrow('only 820');
+    ).toThrow('only 800');
+  });
+});
+
+describe('warehouse-aware inventory adjustments', () => {
+  it('validates and applies the seeded decrease at warehouse level', () => {
+    const workspace = createSeedWorkspace();
+    const adjustment = workspace.documents.find(
+      (document) => document.id === 'doc-adjustment-1'
+    );
+    expect(adjustment).toBeDefined();
+    expect(validateInventoryAdjustment(workspace, adjustment!)).toEqual([]);
+    const moved = applyInventoryMovement(workspace, adjustment!);
+    const movedWorkspace = { ...workspace, ...moved };
+    expect(moved.items.find((item) => item.sku === 'SKU-002')?.onHand).toBe(
+      200
+    );
+    expect(
+      warehouseStockQuantity(movedWorkspace, 'SKU-002', 'warehouse-main')
+    ).toBe(200);
+    expect(
+      warehouseStockQuantity(movedWorkspace, 'SKU-002', 'warehouse-north')
+    ).toBe(0);
+  });
+
+  it('applies increase adjustments using inventory and offset accounts', () => {
+    const workspace = createSeedWorkspace();
+    const adjustment = workspace.documents.find(
+      (document) => document.id === 'doc-adjustment-1'
+    );
+    const increase = {
+      ...adjustment!,
+      adjustmentDirection: 'increase' as const,
+      entries: [
+        {
+          id: 'inventory-in',
+          accountCode: '156',
+          debit: 520_000,
+          credit: 0,
+          memo: 'Inventory increase',
+        },
+        {
+          id: 'offset',
+          accountCode: '642',
+          debit: 0,
+          credit: 520_000,
+          memo: 'Adjustment offset',
+        },
+      ],
+    };
+    expect(validateInventoryAdjustment(workspace, increase)).toEqual([]);
+    const moved = applyInventoryMovement(workspace, increase);
+    expect(
+      warehouseStockQuantity(
+        { ...workspace, ...moved },
+        'SKU-002',
+        'warehouse-main'
+      )
+    ).toBe(220);
+  });
+
+  it('rejects invalid adjustment postings and insufficient warehouse stock', () => {
+    const workspace = createSeedWorkspace();
+    const adjustment = workspace.documents.find(
+      (document) => document.id === 'doc-adjustment-1'
+    );
+    expect(
+      validateInventoryAdjustment(workspace, {
+        ...adjustment!,
+        entries: adjustment!.entries.map((entry) =>
+          entry.accountCode === '642' ? { ...entry, debit: 500_000 } : entry
+        ),
+      }).join(' ')
+    ).toContain('adjustment expense');
+    expect(() =>
+      applyInventoryMovement(workspace, {
+        ...adjustment!,
+        warehouseId: 'warehouse-north',
+      })
+    ).toThrow('only 0');
+  });
+
+  it('checks sales availability in the selected warehouse rather than aggregate stock', () => {
+    const workspace = createSeedWorkspace();
+    const sale = workspace.documents.find(
+      (document) => document.id === 'doc-sale-1'
+    );
+    expect(() =>
+      applyInventoryMovement(workspace, {
+        ...sale!,
+        itemSku: 'SKU-001',
+        quantity: 25,
+        warehouseId: 'warehouse-north',
+      })
+    ).toThrow('only 20');
+  });
+});
+
+describe('bank statement reconciliation', () => {
+  it('suggests exact signed matches without reusing documents', () => {
+    const workspace = createSeedWorkspace();
+    const suggestions = bankStatementMatchSuggestions(workspace);
+    expect(suggestions.get('bank-line-2')).toBe('doc-settle-sale-1');
+    expect(suggestions.get('bank-line-3')).toBe('doc-settle-purchase-1');
+    expect(suggestions.has('bank-line-4')).toBe(false);
+  });
+
+  it('summarizes matched, unmatched and ledger-side exceptions', () => {
+    const workspace = createSeedWorkspace();
+    expect(bankReconciliationSummary(workspace)).toEqual({
+      matchedLines: 1,
+      unmatchedLines: 3,
+      ignoredLines: 0,
+      unmatchedDocuments: 2,
+      statementNet: 2_232_500_000,
+      ledgerNet: 2_235_000_000,
+    });
+    expect(
+      unmatchedCashMovementDocuments(workspace).map((document) => document.id)
+    ).toEqual(['doc-settle-sale-1', 'doc-settle-purchase-1']);
+  });
+
+  it('validates manual statement matches by signed amount and document reuse', () => {
+    const workspace = createSeedWorkspace();
+    expect(
+      validateBankStatementMatch(workspace, 'bank-line-2', 'doc-settle-sale-1')
+    ).toEqual([]);
+    expect(
+      validateBankStatementMatch(
+        workspace,
+        'bank-line-2',
+        'doc-settle-purchase-1'
+      ).join(' ')
+    ).toContain('same signed cash amount');
+    workspace.bankStatementLines = workspace.bankStatementLines.map((line) =>
+      line.id === 'bank-line-2'
+        ? {
+            ...line,
+            status: 'matched' as const,
+            documentId: 'doc-settle-sale-1',
+          }
+        : line
+    );
+    expect(
+      validateBankStatementMatch(
+        workspace,
+        'bank-line-3',
+        'doc-settle-sale-1'
+      ).join(' ')
+    ).toContain('same signed cash amount');
+  });
+
+  it('validates manually entered statement lines and duplicate references', () => {
+    const workspace = createSeedWorkspace();
+    expect(
+      validateBankStatementLineInput(workspace, {
+        date: '2026-12-29',
+        reference: 'BANK-NEW-1',
+        description: 'Customer transfer',
+        amount: 10_000_000,
+      })
+    ).toEqual([]);
+    expect(
+      validateBankStatementLineInput(workspace, {
+        date: '2026-12-29',
+        reference: 'BANK-RC-0002',
+        description: 'Duplicate reference',
+        amount: 10_000_000,
+      }).join(' ')
+    ).toContain('already exists');
+    expect(
+      validateBankStatementLineInput(workspace, {
+        date: '2026-12-29',
+        reference: 'BANK-ZERO',
+        description: 'Zero amount',
+        amount: 0,
+      }).join(' ')
+    ).toContain('non-zero integer');
   });
 });
 
@@ -502,6 +705,24 @@ describe('workflow and review', () => {
       ...invoice,
       date: today,
     }));
+    workspace.bankStatementLines = workspace.documents
+      .filter(
+        (document) =>
+          document.status === 'approved' &&
+          (document.type === 'receipt' || document.type === 'payment')
+      )
+      .map((document, index) => ({
+        id: `clean-line-${index}`,
+        date: document.date,
+        reference: `CLEAN-${document.number}`,
+        description: document.description,
+        amount:
+          document.type === 'payment'
+            ? -sumEntries(document.entries).debit
+            : sumEntries(document.entries).debit,
+        status: 'matched' as const,
+        documentId: document.id,
+      }));
     expect(reviewWorkspace(workspace)).toEqual([
       'No offline review exceptions detected.',
     ]);
@@ -594,5 +815,25 @@ describe('workspace format', () => {
     expect(isWorkspaceData(createSeedWorkspace())).toBe(true);
     expect(isWorkspaceData({ schemaVersion: 1 })).toBe(false);
     expect(formatVnd(1_234_567)).toContain('1.234.567');
+  });
+
+  it('migrates legacy workspaces with warehouse and bank-statement defaults', () => {
+    const legacy = { ...createSeedWorkspace() } as Partial<
+      ReturnType<typeof createSeedWorkspace>
+    >;
+    delete legacy.warehouses;
+    delete legacy.warehouseStocks;
+    delete legacy.bankStatementLines;
+    expect(isWorkspaceData(legacy)).toBe(true);
+    const normalized = normalizeWorkspaceData(
+      legacy as ReturnType<typeof createSeedWorkspace>
+    );
+    expect(normalized.warehouses).toHaveLength(1);
+    expect(
+      normalized.warehouseStocks
+        .filter((stock) => stock.itemSku === 'SKU-001')
+        .reduce((total, stock) => total + stock.onHand, 0)
+    ).toBe(820);
+    expect(normalized.bankStatementLines).toEqual([]);
   });
 });

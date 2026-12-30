@@ -14,7 +14,14 @@ Implemented first slice:
 - draft → pending approval → approved/cancelled document workflow
 - cash movement summaries, purchasing and sales document workflows
 - invoice VAT splitting and linked e-invoice lifecycle transitions
-- stock-linked invoice approval with weighted-average cost and stock checks
+- invoice-linked settlement allocation, receivable/payable aging and direct
+  cash-flow summaries
+- fixed-asset depreciation journal generation and approval-driven useful-life
+  updates
+- stock-linked invoice approval with weighted-average cost and warehouse-level
+  stock checks
+- inventory adjustment documents and warehouse stock positions
+- bank statement line capture, reconciliation matching and unmatched cash review
 - trial balance, income statement, VAT, cash and inventory positions
 - document detail drill-down, fixed asset, tax and offline review surfaces
 - JSON export/import/reset persistence in browser/webview `localStorage`

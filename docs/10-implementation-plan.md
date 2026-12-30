@@ -18,13 +18,17 @@
 - Fixed-asset depreciation positions plus monthly depreciation journal
   generation, duplicate-period prevention and approval-driven elapsed-life
   updates
+- Bank statement line capture, exact signed-amount matching, auto-match
+  suggestions, ignore/unmatch controls and unmatched cash movement review
+- Warehouse-aware invoice stock movements and validated increase/decrease
+  inventory adjustment documents
 - Document detail drill-down and deterministic offline review hints
 
 ## Next
 
-1. Bank statement reconciliation and unmatched cash movement review
-2. Warehouse-aware inventory movements and stock adjustment documents
-3. E-invoice adjustment/cancellation documents linked back to source invoices
+1. E-invoice adjustment/cancellation documents linked back to source invoices
+2. Bank-statement file import and richer reconciliation tolerances
+3. Warehouse transfer documents and reorder-point purchase suggestions
 4. Richer AI-assisted review as an optional offline-tolerant layer
 5. Native backend persistence once the local-first product model stabilizes
 

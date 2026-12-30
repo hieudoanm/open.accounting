@@ -34,6 +34,7 @@ import {
   accumulatedDepreciation,
   bankReconciliationRows,
   bankReconciliationSummary,
+  cashFlowForecast,
   cashFlowReport,
   cashMovement,
   cashPosition,
@@ -2480,6 +2481,72 @@ function invoiceAgingTotals(
   return totals;
 }
 
+function CashFlowForecastCard({ data }: { data: WorkspaceData }) {
+  const forecast = cashFlowForecast(data, 4);
+  const position = cashPosition(data);
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black">Cash-flow forecast</h2>
+          <p className="text-base-content/50 mt-1 text-sm">
+            Heuristic projection: open invoices settle inside their aging bucket
+            windows and recurring templates repeat monthly. A planning aid, not
+            a ledger fact.
+          </p>
+        </div>
+        <span className="badge badge-outline font-mono">
+          today {formatVnd(position.total)}
+        </span>
+      </div>
+      <div className="mt-4 overflow-x-auto">
+        <table className="table-sm table whitespace-nowrap">
+          <thead>
+            <tr>
+              <th>Month</th>
+              <th className="text-right">Expected inflow</th>
+              <th className="text-right">Expected outflow</th>
+              <th className="text-right">Net</th>
+              <th className="text-right">Projected balance</th>
+            </tr>
+          </thead>
+          <tbody>
+            {forecast.map((row) => (
+              <tr key={row.month}>
+                <td className="font-mono font-bold">{row.month}</td>
+                <td className="text-success text-right font-mono">
+                  {row.expectedInflow > 0 ? formatVnd(row.expectedInflow) : '—'}
+                </td>
+                <td className="text-error text-right font-mono">
+                  {row.expectedOutflow > 0
+                    ? formatVnd(row.expectedOutflow)
+                    : '—'}
+                </td>
+                <td className="text-right font-mono">
+                  {row.net === 0
+                    ? '—'
+                    : `${row.net > 0 ? '+' : ''}${formatVnd(row.net)}`}
+                </td>
+                <td
+                  className={`text-right font-mono font-bold ${
+                    row.projectedBalance < 0 ? 'text-error' : ''
+                  }`}>
+                  {formatVnd(row.projectedBalance)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {forecast.some((row) => row.projectedBalance < 0) ? (
+        <p className="text-error mt-2 text-xs font-semibold">
+          Projected cash shortfall — review collection and payment timing.
+        </p>
+      ) : null}
+    </Card>
+  );
+}
+
 function AgingReport({ data }: { data: WorkspaceData }) {
   const [asOfInput, setAsOfInput] = useState('');
   const asOf = asOfInput ? new Date(`${asOfInput}T23:59:59`) : new Date();
@@ -3628,6 +3695,9 @@ export default function AccountingApp() {
             onIgnore={ignoreBankLine}
             onError={showError}
           />
+        </div>
+        <div className="mt-4">
+          <CashFlowForecastCard data={data} />
         </div>
         <h2 className="mt-6 mb-3 text-lg font-black">Cash documents</h2>
         <DocumentsTable

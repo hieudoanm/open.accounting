@@ -23,7 +23,8 @@ Desktop-first workspace layout inside the Tauri shell.
   replace the simple amount/account pair with a multi-line entry editor; the
   dashboard visualises trailing monthly revenue/expense trends with
   profit badges; document detail views offer duplication for operational
-  document types
+  document types; the cash module carries a forward cash-flow forecast with
+  stated heuristic assumptions and shortfall warnings
 - Reports expose trial-balance rows as drill-down targets opening a per-account
   general ledger with running balances; ledger rows open the source document
   detail

@@ -68,6 +68,7 @@ Implemented local-first slices:
 - multi-line journal entry editing with per-line accounts, amounts and memos
 - trailing monthly revenue/expense trend analytics on the dashboard
 - document duplication cloning operational records into fresh drafts
+- heuristic cash-flow forecasting from open invoices and recurring templates
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

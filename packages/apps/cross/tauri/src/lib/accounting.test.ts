@@ -23,6 +23,7 @@ import {
   inventoryValue,
   invoiceAgingBucket,
   invoiceCorrectionGrossAmount,
+  cashFlowForecast,
   monthlyIncomeTrend,
   invoiceSettlementRows,
   documentNotes,
@@ -760,6 +761,60 @@ describe('monthly income trend', () => {
       })),
     };
     expect(monthlyIncomeTrend(draftOnly)).toEqual([]);
+  });
+});
+
+describe('cash flow forecast', () => {
+  it('projects open invoices into aging bucket windows', () => {
+    const data = createSeedWorkspace();
+    const asOf = new Date('2026-12-29T00:00:00Z');
+    const forecast = cashFlowForecast(data, 4, asOf);
+    expect(forecast).toHaveLength(4);
+    expect(forecast[0].month).toBe('2026-12');
+
+    // inv-in-2 payable (100m open, 0-30 bucket) lands in the current month
+    // as outflow; inv-out-1 receivable (580m open, 31-60 bucket) next month
+    expect(forecast[0].expectedOutflow).toBeGreaterThanOrEqual(100_000_000);
+    const january = forecast[1];
+    expect(january.expectedInflow).toBeGreaterThanOrEqual(580_000_000);
+
+    // recurring rent (25m payment, next due 2027-01-05) hits january onward
+    expect(january.expectedOutflow).toBeGreaterThanOrEqual(25_000_000);
+    const february = forecast[2];
+    expect(february.expectedOutflow).toBeGreaterThanOrEqual(25_000_000);
+
+    // projected balances run cumulatively from the current cash position
+    const start = cashPosition(data).total;
+    let expected = start + forecast[0].net;
+    expect(forecast[0].projectedBalance).toBe(expected);
+    expected += forecast[1].net;
+    expect(forecast[1].projectedBalance).toBe(expected);
+  });
+
+  it('ignores recurring journals that do not touch cash accounts', () => {
+    const data = createSeedWorkspace();
+    const withJournal = {
+      ...data,
+      recurringTemplates: [
+        {
+          id: 'recurring-journal',
+          label: 'Allocation',
+          type: 'journal' as const,
+          description: 'Non-cash allocation',
+          amount: 9_000_000,
+          debitAccount: '642',
+          creditAccount: '335',
+          nextDate: '2026-12-01',
+          createdAt: '2026-12-01T00:00:00Z',
+        },
+      ],
+    };
+    const asOf = new Date('2026-12-29T00:00:00Z');
+    const withJournalForecast = cashFlowForecast(withJournal, 2, asOf);
+    const plain = cashFlowForecast(data, 2, asOf);
+    expect(withJournalForecast[0].expectedOutflow).toBe(
+      plain[0].expectedOutflow
+    );
   });
 });
 

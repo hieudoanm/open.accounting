@@ -112,6 +112,9 @@
 - Document duplication: operational documents clone into fresh drafts with
   deduplicated copy numbers; generated documents stay exclusive to their
   dedicated workflows
+- Cash-flow forecasting: heuristic monthly projections settling open
+  invoices inside their aging-bucket windows and repeating recurring
+  templates, with shortfall warnings
 
 ## Next
 

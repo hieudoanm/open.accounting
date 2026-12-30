@@ -358,6 +358,93 @@ export function cashPosition(data: WorkspaceData): {
   return { cash, bank, total: cash + bank };
 }
 
+export interface CashFlowForecastMonth {
+  month: string;
+  expectedInflow: number;
+  expectedOutflow: number;
+  net: number;
+  projectedBalance: number;
+}
+
+/**
+ * Heuristic cash projection: open invoice balances are assumed to settle
+ * inside their aging bucket windows (0-30 within the current month, 31-60
+ * next month, 61-90 two months out, 90+ three months out), and recurring
+ * templates repeat monthly on their due dates. This is a planning aid, not
+ * a ledger fact.
+ */
+export function cashFlowForecast(
+  data: WorkspaceData,
+  monthCount = 4,
+  asOf = new Date()
+): CashFlowForecastMonth[] {
+  const today = asOf.toISOString().slice(0, 10);
+  const currentMonth = today.slice(0, 7);
+  const bucketOffsets: Record<InvoiceAgingBucket, number> = {
+    '0-30': 0,
+    '31-60': 1,
+    '61-90': 2,
+    '90+': 3,
+  };
+  const monthKeys: string[] = [];
+  const [year, month] = currentMonth.split('-').map(Number);
+  for (let index = 0; index < monthCount; index += 1) {
+    const date = new Date(Date.UTC(year, month - 1 + index, 1));
+    monthKeys.push(
+      `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`
+    );
+  }
+
+  const inflows = new Map<string, number>(monthKeys.map((key) => [key, 0]));
+  const outflows = new Map<string, number>(monthKeys.map((key) => [key, 0]));
+  const add = (map: Map<string, number>, offset: number, amount: number) => {
+    if (offset >= monthKeys.length) return;
+    const key = monthKeys[Math.max(offset, 0)];
+    map.set(key, (map.get(key) ?? 0) + amount);
+  };
+
+  for (const row of invoiceSettlementRows(data, asOf)) {
+    if (row.outstandingAmount <= 0) continue;
+    const offset = bucketOffsets[row.agingBucket];
+    if (row.invoice.direction === 'outbound') {
+      add(inflows, offset, row.outstandingAmount);
+    } else {
+      add(outflows, offset, row.outstandingAmount);
+    }
+  }
+
+  for (const template of data.recurringTemplates) {
+    let date = template.nextDate;
+    for (const key of monthKeys) {
+      while (date.slice(0, 7) < key) {
+        date = advanceRecurringDate(date);
+      }
+      if (date.slice(0, 7) === key) {
+        const cashAccounts = new Set(['111', '112']);
+        const cashIn = cashAccounts.has(template.debitAccount);
+        const cashOut = cashAccounts.has(template.creditAccount);
+        const target = cashOut && !cashIn ? outflows : cashIn ? inflows : null;
+        target?.set(key, (target.get(key) ?? 0) + template.amount);
+      }
+    }
+  }
+
+  let balance = cashPosition(data).total;
+  return monthKeys.map((key) => {
+    const expectedInflow = inflows.get(key) ?? 0;
+    const expectedOutflow = outflows.get(key) ?? 0;
+    const net = expectedInflow - expectedOutflow;
+    balance += net;
+    return {
+      month: key,
+      expectedInflow: expectedInflow + 0,
+      expectedOutflow: expectedOutflow + 0,
+      net: net + 0,
+      projectedBalance: balance + 0,
+    };
+  });
+}
+
 export function inventoryValue(data: WorkspaceData): number {
   return data.items.reduce(
     (total, item) => total + item.onHand * item.unitCost,

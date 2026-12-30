@@ -50,6 +50,7 @@ Implemented first slice:
 - multi-line journal entry editing in the new-document form
 - trailing monthly income trend analytics on the dashboard
 - document duplication cloning operational documents into fresh drafts
+- heuristic cash-flow forecasting in the cash module
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

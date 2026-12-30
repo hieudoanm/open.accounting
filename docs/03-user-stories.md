@@ -76,6 +76,13 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Owner planning cash
+
+> As a business owner, I want a forward cash projection built from open
+> receivables, payables and recurring commitments, so I can see a coming
+> shortfall weeks ahead — with the heuristic assumptions stated plainly so I
+> never mistake the forecast for a ledger fact.
+
 ## Accountant repeating similar documents
 
 > As an accountant, I want to duplicate an existing document into a fresh

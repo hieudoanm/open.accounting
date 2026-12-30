@@ -48,6 +48,10 @@ parties, items and warehouses, and JSON import/export.
 | -------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
 | ![New document](screenshots/desktop/15-new-document.png) | ![Sales invoice form](screenshots/desktop/16-new-sales-invoice.png) | ![Inventory adjustment](screenshots/desktop/17-new-inventory-adjustment.png) |
 
+| Multi-line journal editor                                            |
+| -------------------------------------------------------------------- |
+| ![Multi-line journal](screenshots/desktop/33-multi-line-journal.png) |
+
 | Stock-aware e-invoice adjustment form                                             | Correction document detail                                                           |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | ![E-invoice adjustment form](screenshots/desktop/21-einvoice-adjustment-form.png) | ![Correction document detail](screenshots/desktop/22-einvoice-adjustment-detail.png) |

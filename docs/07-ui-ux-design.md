@@ -19,7 +19,8 @@ Desktop-first workspace layout inside the Tauri shell.
   and party statements accept a monthly period with non-navigable opening
   rows; document detail views carry an append-only notes thread with
   timestamps; the dashboard carries a recurring-documents card with due
-  badges, one-click generation and template management
+  badges, one-click generation and template management; journal documents
+  replace the simple amount/account pair with a multi-line entry editor
 - Reports expose trial-balance rows as drill-down targets opening a per-account
   general ledger with running balances; ledger rows open the source document
   detail

@@ -76,6 +76,13 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant posting compound journals
+
+> As an accountant, I want journal documents with arbitrary debit and credit
+> lines — splitting one posting across several accounts in a single document —
+> so compound real-world entries like batch allocations stay atomic and
+> balanced instead of being fragmented into artificial pairs.
+
 ## Accountant handling recurring expenses
 
 > As an accountant, I want monthly recurring payments like rent and insurance

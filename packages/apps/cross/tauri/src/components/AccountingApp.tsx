@@ -1232,6 +1232,30 @@ function NewDocumentModal({
   };
   const [debitAccount, setDebitAccount] = useState(defaults.receipt[0]);
   const [creditAccount, setCreditAccount] = useState(defaults.receipt[1]);
+  const [journalLines, setJournalLines] = useState<
+    Array<{
+      key: string;
+      accountCode: string;
+      debit: string;
+      credit: string;
+      memo: string;
+    }>
+  >([
+    {
+      key: 'line-1',
+      accountCode: defaults.journal[0],
+      debit: '',
+      credit: '',
+      memo: '',
+    },
+    {
+      key: 'line-2',
+      accountCode: defaults.journal[1],
+      debit: '',
+      credit: '',
+      memo: '',
+    },
+  ]);
 
   const settlementDirection =
     type === 'receipt' ? 'outbound' : type === 'payment' ? 'inbound' : null;
@@ -1243,6 +1267,8 @@ function NewDocumentModal({
           row.outstandingAmount > 0
       )
     : [];
+
+  const journalType = type === 'journal';
 
   const chooseSettlement = (invoiceId: string) => {
     setSettlementInvoiceId(invoiceId);
@@ -1280,7 +1306,11 @@ function NewDocumentModal({
     const value = stockDocumentType
       ? (selectedItem?.unitCost ?? 0) * movementQuantity
       : parsedAmount;
-    if (!stockDocumentType && (!Number.isInteger(value) || value <= 0)) {
+    if (
+      !stockDocumentType &&
+      !journalType &&
+      (!Number.isInteger(value) || value <= 0)
+    ) {
       setError('Enter a positive integer đồng amount.');
       return;
     }
@@ -1406,75 +1436,96 @@ function NewDocumentModal({
             },
           ]
         : [];
-      const entries = adjustmentType
-        ? adjustmentEntries
-        : transferType
-          ? transferEntries
-          : invoiceType
-            ? type === 'salesInvoice'
-              ? [
+      const journalEntries = journalType
+        ? journalLines.map((line, index) => {
+            const debit = Number.parseInt(
+              line.debit.replaceAll('.', '').replaceAll(',', ''),
+              10
+            );
+            const credit = Number.parseInt(
+              line.credit.replaceAll('.', '').replaceAll(',', ''),
+              10
+            );
+            return {
+              id: `line-journal-${index}`,
+              accountCode: line.accountCode,
+              debit: Number.isInteger(debit) ? debit : 0,
+              credit: Number.isInteger(credit) ? credit : 0,
+              memo: line.memo || description || 'Journal line',
+            };
+          })
+        : [];
+      const entries = journalType
+        ? journalEntries
+        : adjustmentType
+          ? adjustmentEntries
+          : transferType
+            ? transferEntries
+            : invoiceType
+              ? type === 'salesInvoice'
+                ? [
+                    {
+                      id: 'line-receivable',
+                      accountCode: debitAccount,
+                      debit: value,
+                      credit: 0,
+                      memo: description || 'Invoice gross amount',
+                    },
+                    {
+                      id: 'line-revenue',
+                      accountCode: creditAccount,
+                      debit: 0,
+                      credit: net,
+                      memo: description || 'Net revenue',
+                    },
+                    {
+                      id: 'line-output-vat',
+                      accountCode: '3331',
+                      debit: 0,
+                      credit: vat,
+                      memo: 'Output VAT',
+                    },
+                    ...inventoryCostEntries,
+                  ]
+                : [
+                    {
+                      id: 'line-inventory',
+                      accountCode: debitAccount,
+                      debit: net,
+                      credit: 0,
+                      memo: description || 'Net purchase',
+                    },
+                    {
+                      id: 'line-input-vat',
+                      accountCode: '33311',
+                      debit: vat,
+                      credit: 0,
+                      memo: 'Input VAT',
+                    },
+                    {
+                      id: 'line-payable',
+                      accountCode: creditAccount,
+                      debit: 0,
+                      credit: value,
+                      memo: description || 'Supplier payable',
+                    },
+                  ]
+              : [
                   {
-                    id: 'line-receivable',
+                    id: 'line-debit',
                     accountCode: debitAccount,
                     debit: value,
                     credit: 0,
-                    memo: description || 'Invoice gross amount',
+                    memo: description || 'Debit line',
                   },
                   {
-                    id: 'line-revenue',
-                    accountCode: creditAccount,
-                    debit: 0,
-                    credit: net,
-                    memo: description || 'Net revenue',
-                  },
-                  {
-                    id: 'line-output-vat',
-                    accountCode: '3331',
-                    debit: 0,
-                    credit: vat,
-                    memo: 'Output VAT',
-                  },
-                  ...inventoryCostEntries,
-                ]
-              : [
-                  {
-                    id: 'line-inventory',
-                    accountCode: debitAccount,
-                    debit: net,
-                    credit: 0,
-                    memo: description || 'Net purchase',
-                  },
-                  {
-                    id: 'line-input-vat',
-                    accountCode: '33311',
-                    debit: vat,
-                    credit: 0,
-                    memo: 'Input VAT',
-                  },
-                  {
-                    id: 'line-payable',
+                    id: 'line-credit',
                     accountCode: creditAccount,
                     debit: 0,
                     credit: value,
-                    memo: description || 'Supplier payable',
+                    memo: description || 'Credit line',
                   },
-                ]
-            : [
-                {
-                  id: 'line-debit',
-                  accountCode: debitAccount,
-                  debit: value,
-                  credit: 0,
-                  memo: description || 'Debit line',
-                },
-                {
-                  id: 'line-credit',
-                  accountCode: creditAccount,
-                  debit: 0,
-                  credit: value,
-                  memo: description || 'Credit line',
-                },
-              ];
+                ];
       onCreate({
         type,
         number,
@@ -1648,46 +1699,171 @@ function NewDocumentModal({
                 required
               />
             </label>
-            <label className="form-control">
-              <span className="label-text mb-1 font-semibold">
-                Debit account
-              </span>
-              <select
-                className="select select-bordered w-full font-mono"
-                value={debitAccount}
-                onChange={(event) => setDebitAccount(event.target.value)}
-                disabled={
-                  Boolean(settlementInvoiceId) ||
-                  type === 'inventoryAdjustment' ||
-                  type === 'inventoryTransfer'
-                }>
-                {data.accounts.map((account) => (
-                  <option key={account.code} value={account.code}>
-                    {account.code} · {account.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="form-control">
-              <span className="label-text mb-1 font-semibold">
-                Credit account
-              </span>
-              <select
-                className="select select-bordered w-full font-mono"
-                value={creditAccount}
-                onChange={(event) => setCreditAccount(event.target.value)}
-                disabled={
-                  Boolean(settlementInvoiceId) ||
-                  type === 'inventoryAdjustment' ||
-                  type === 'inventoryTransfer'
-                }>
-                {data.accounts.map((account) => (
-                  <option key={account.code} value={account.code}>
-                    {account.code} · {account.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {!journalType ? (
+              <>
+                <label className="form-control">
+                  <span className="label-text mb-1 font-semibold">
+                    Debit account
+                  </span>
+                  <select
+                    className="select select-bordered w-full font-mono"
+                    value={debitAccount}
+                    onChange={(event) => setDebitAccount(event.target.value)}
+                    disabled={
+                      Boolean(settlementInvoiceId) ||
+                      type === 'inventoryAdjustment' ||
+                      type === 'inventoryTransfer'
+                    }>
+                    {data.accounts.map((account) => (
+                      <option key={account.code} value={account.code}>
+                        {account.code} · {account.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="form-control">
+                  <span className="label-text mb-1 font-semibold">
+                    Credit account
+                  </span>
+                  <select
+                    className="select select-bordered w-full font-mono"
+                    value={creditAccount}
+                    onChange={(event) => setCreditAccount(event.target.value)}
+                    disabled={
+                      Boolean(settlementInvoiceId) ||
+                      type === 'inventoryAdjustment' ||
+                      type === 'inventoryTransfer'
+                    }>
+                    {data.accounts.map((account) => (
+                      <option key={account.code} value={account.code}>
+                        {account.code} · {account.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </>
+            ) : null}
+            {journalType ? (
+              <div className="md:col-span-3">
+                <div className="mb-1 flex items-center justify-between">
+                  <span className="label-text text-xs font-bold">
+                    Journal lines
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    onClick={() =>
+                      setJournalLines((lines) => [
+                        ...lines,
+                        {
+                          key: `line-${lines.length + 1}-${Date.now()}`,
+                          accountCode: data.accounts[0]?.code ?? '642',
+                          debit: '',
+                          credit: '',
+                          memo: '',
+                        },
+                      ])
+                    }>
+                    + Add line
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  {journalLines.map((line, index) => (
+                    <div
+                      key={line.key}
+                      className="grid items-end gap-2 md:grid-cols-[1.4fr_0.8fr_0.8fr_1.4fr_auto]">
+                      <select
+                        className="select select-sm select-bordered w-full font-mono"
+                        value={line.accountCode}
+                        aria-label={`Journal line ${index + 1} account`}
+                        onChange={(event) =>
+                          setJournalLines((lines) =>
+                            lines.map((candidate) =>
+                              candidate.key === line.key
+                                ? {
+                                    ...candidate,
+                                    accountCode: event.target.value,
+                                  }
+                                : candidate
+                            )
+                          )
+                        }>
+                        {data.accounts.map((account) => (
+                          <option key={account.code} value={account.code}>
+                            {account.code} · {account.name}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        className="input input-sm input-bordered w-full font-mono"
+                        inputMode="numeric"
+                        placeholder="Debit"
+                        aria-label={`Journal line ${index + 1} debit`}
+                        value={line.debit}
+                        onChange={(event) =>
+                          setJournalLines((lines) =>
+                            lines.map((candidate) =>
+                              candidate.key === line.key
+                                ? { ...candidate, debit: event.target.value }
+                                : candidate
+                            )
+                          )
+                        }
+                      />
+                      <input
+                        className="input input-sm input-bordered w-full font-mono"
+                        inputMode="numeric"
+                        placeholder="Credit"
+                        aria-label={`Journal line ${index + 1} credit`}
+                        value={line.credit}
+                        onChange={(event) =>
+                          setJournalLines((lines) =>
+                            lines.map((candidate) =>
+                              candidate.key === line.key
+                                ? { ...candidate, credit: event.target.value }
+                                : candidate
+                            )
+                          )
+                        }
+                      />
+                      <input
+                        className="input input-sm input-bordered w-full"
+                        placeholder="Memo"
+                        aria-label={`Journal line ${index + 1} memo`}
+                        value={line.memo}
+                        onChange={(event) =>
+                          setJournalLines((lines) =>
+                            lines.map((candidate) =>
+                              candidate.key === line.key
+                                ? { ...candidate, memo: event.target.value }
+                                : candidate
+                            )
+                          )
+                        }
+                      />
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        aria-label={`Remove journal line ${index + 1}`}
+                        disabled={journalLines.length <= 2}
+                        onClick={() =>
+                          setJournalLines((lines) =>
+                            lines.filter(
+                              (candidate) => candidate.key !== line.key
+                            )
+                          )
+                        }>
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <p className="text-base-content/45 mt-1 text-xs">
+                  Each line is one-sided; debit and credit totals must balance.
+                  Empty lines are dropped.
+                </p>
+              </div>
+            ) : null}
             {type === 'purchaseInvoice' || type === 'salesInvoice' ? (
               <label className="form-control md:col-span-2">
                 <span className="label-text mb-1 font-semibold">VAT rate</span>
@@ -1819,7 +1995,9 @@ function NewDocumentModal({
                 ) : null}
               </>
             ) : null}
-            {type !== 'inventoryAdjustment' && type !== 'inventoryTransfer' ? (
+            {type !== 'inventoryAdjustment' &&
+            type !== 'inventoryTransfer' &&
+            !journalType ? (
               <label className="form-control md:col-span-2">
                 <span className="label-text mb-1 font-semibold">
                   {type === 'purchaseInvoice' || type === 'salesInvoice'

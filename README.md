@@ -131,6 +131,14 @@ The repository is a pnpm/Turborepo monorepo.
       <img src="packages/apps/cross/tauri/screenshots/desktop/10-approvals.png" alt="Approval queue with pending documents" />
     </td>
   </tr>
+  <tr>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/33-multi-line-journal.png" alt="Multi-line journal entry editor" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/17-new-inventory-adjustment.png" alt="Inventory adjustment document form" />
+    </td>
+  </tr>
 </table>
 
 ### Landing site

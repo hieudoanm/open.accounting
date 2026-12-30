@@ -220,6 +220,31 @@ try {
   await page.getByLabel('Inventory item').selectOption('SKU-001');
   await page.getByLabel('Quantity').fill('25');
   await save('18-new-inventory-transfer.png');
+  await page.getByLabel('Type').selectOption('journal');
+  await page
+    .locator('select[aria-label="Journal line 1 account"]')
+    .selectOption('642');
+  await page
+    .locator('input[aria-label="Journal line 1 debit"]')
+    .fill('10000000');
+  await page
+    .locator('select[aria-label="Journal line 2 account"]')
+    .selectOption('112');
+  await page
+    .locator('input[aria-label="Journal line 2 credit"]')
+    .fill('6000000');
+  await page.getByRole('button', { name: '+ Add line' }).click();
+  await page.waitForTimeout(200);
+  await page
+    .locator('select[aria-label="Journal line 3 account"]')
+    .selectOption('111');
+  await page
+    .locator('input[aria-label="Journal line 3 credit"]')
+    .fill('4000000');
+  await page
+    .locator('input[aria-label="Journal line 3 memo"]')
+    .fill('Cash portion');
+  await save('33-multi-line-journal.png');
   await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
 
   await page.evaluate(() => {

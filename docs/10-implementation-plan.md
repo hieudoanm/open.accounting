@@ -105,6 +105,8 @@
 - Recurring documents: monthly templates that generate draft documents on
   their due dates with catch-up for missed months, advancing next-due dates
   and entering the normal approval workflow
+- Multi-line journal entries: the document form edits arbitrary journal
+  lines with per-line accounts, amounts and memos instead of simple pairs
 
 ## Next
 

@@ -53,11 +53,15 @@
   updates, warehouse creation and editing, and immediate availability of new
   master data in document forms
 
+- Fixed-asset master data: asset creation with code/cost/useful-life
+  validation, two-click disposal that drafts an exact accumulated-depreciation
+  and net-book-value write-off journal (214/811 against 211), duplicate and
+  staleness protection, disposed-asset depreciation blocking and legacy
+  workspace migration
+
 ## Next
 
-1. Fixed-asset master-data creation and disposal workflows beyond the seeded
-   register
-2. Relational storage if the portable JSON model outgrows a single document
+1. Relational storage if the portable JSON model outgrows a single document
 
 ## Principles
 

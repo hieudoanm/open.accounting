@@ -74,6 +74,14 @@ The repository is a pnpm/Turborepo monorepo.
   </tr>
   <tr>
     <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/09-fixed-assets.png" alt="Fixed-asset register with disposal controls" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/25-new-fixed-asset.png" alt="New fixed-asset creation form" />
+    </td>
+  </tr>
+  <tr>
+    <td>
       <img src="packages/apps/cross/tauri/screenshots/desktop/13-settings.png" alt="Settings showing native persistence backend state" />
     </td>
     <td>

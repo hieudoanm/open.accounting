@@ -64,6 +64,13 @@
 > warehouses and my company profile inside the app, so that new workspaces can
 > grow beyond the demo template without editing JSON exports by hand.
 
+## Accountant disposing of a fixed asset
+
+> As an accountant, I want to register new fixed assets with validated cost and
+> useful life, and dispose of them through an approval-controlled write-off
+> journal, so that accumulated depreciation and net book value are derecognized
+> exactly once and fully depreciated assets never keep depreciating.
+
 ## Owner reviewing the business
 
 > As a business owner, I want a trial balance and income statement generated

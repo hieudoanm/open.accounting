@@ -1256,4 +1256,115 @@ describe('useAccounting workspace operations', () => {
       result.current.saveWarehouse({ code: 'ok', name: 'Ghost' }, 'missing')
     ).toThrow('Warehouse not found');
   });
+  it('creates fixed assets with validation', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const before = result.current.data.fixedAssets.length;
+
+    act(() => {
+      result.current.saveFixedAsset({
+        code: 'fa-100',
+        name: 'New forklift',
+        cost: 150000000,
+        usefulLifeMonths: 72,
+      });
+    });
+    expect(result.current.data.fixedAssets).toHaveLength(before + 1);
+    const created = result.current.data.fixedAssets.at(-1);
+    expect(created).toMatchObject({
+      code: 'FA-100',
+      name: 'New forklift',
+      elapsedMonths: 0,
+      status: 'active',
+    });
+
+    expect(() =>
+      result.current.saveFixedAsset({
+        code: 'FA-100',
+        name: 'Duplicate',
+        cost: 1,
+        usefulLifeMonths: 12,
+      })
+    ).toThrow('already in use');
+    expect(() =>
+      result.current.saveFixedAsset({
+        code: 'FA-200',
+        name: 'Broken',
+        cost: 0,
+        usefulLifeMonths: 12,
+      })
+    ).toThrow('positive integer');
+  });
+
+  it('runs the disposal workflow from draft to approved write-off', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const asset = result.current.data.fixedAssets[0];
+
+    let documentId = '';
+    act(() => {
+      documentId = result.current.createAssetDisposalDocument(asset.id);
+    });
+    const document = result.current.data.documents.find(
+      (candidate) => candidate.id === documentId
+    );
+    expect(document).toMatchObject({
+      type: 'assetDisposal',
+      status: 'pendingApproval',
+      fixedAssetId: asset.id,
+    });
+    const debit = document!.entries.reduce(
+      (total, entry) => total + entry.debit,
+      0
+    );
+    const credit = document!.entries.reduce(
+      (total, entry) => total + entry.credit,
+      0
+    );
+    expect(debit).toBe(credit);
+    expect(debit).toBe(asset.cost);
+
+    expect(() => result.current.createAssetDisposalDocument(asset.id)).toThrow(
+      'open disposal'
+    );
+
+    act(() => {
+      result.current.transitionDocument(documentId, 'approved');
+    });
+    const disposed = result.current.data.fixedAssets.find(
+      (candidate) => candidate.id === asset.id
+    );
+    expect(disposed?.status).toBe('disposed');
+    expect(disposed?.elapsedMonths).toBe(asset.elapsedMonths);
+
+    expect(() => result.current.createAssetDisposalDocument(asset.id)).toThrow(
+      'already been disposed'
+    );
+    expect(() => result.current.createDepreciationDocument(asset.id)).toThrow(
+      'disposed'
+    );
+  });
+
+  it('blocks stale disposal approval when depreciation advanced meanwhile', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const asset = result.current.data.fixedAssets[1];
+
+    let disposalId = '';
+    act(() => {
+      disposalId = result.current.createAssetDisposalDocument(asset.id);
+    });
+
+    let depreciationId = '';
+    act(() => {
+      depreciationId = result.current.createDepreciationDocument(asset.id);
+    });
+    act(() => {
+      result.current.transitionDocument(depreciationId, 'approved');
+    });
+
+    expect(() =>
+      result.current.transitionDocument(disposalId, 'approved')
+    ).toThrow('stale');
+  });
 });

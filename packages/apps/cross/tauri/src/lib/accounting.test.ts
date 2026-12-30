@@ -40,7 +40,11 @@ import {
   trialBalanceTotals,
   validateBankStatementLineBatch,
   validateBankStatementLineInput,
+  assetDisposalAmounts,
+  assetDisposalEntries,
+  validateAssetDisposalDocument,
   validateCompanyProfileInput,
+  validateFixedAssetInput,
   validateItemInput,
   validatePartyInput,
   validateWarehouseInput,
@@ -1634,6 +1638,201 @@ describe('workspace format', () => {
           data.warehouses[0].id
         )
       ).toEqual([]);
+    });
+  });
+  describe('fixed-asset master data and disposal', () => {
+    it('validates asset input format, cost and useful life', () => {
+      const data = createSeedWorkspace();
+      expect(
+        validateFixedAssetInput(data, {
+          code: 'fa-100',
+          name: 'New forklift',
+          cost: 150000000,
+          usefulLifeMonths: 72,
+        })
+      ).toEqual([]);
+      const errors = validateFixedAssetInput(data, {
+        code: 'FA-001',
+        name: '',
+        cost: 0,
+        usefulLifeMonths: 0,
+      });
+      expect(errors.some((error) => error.includes('already in use'))).toBe(
+        true
+      );
+      expect(errors).toContain('Asset name is required.');
+      expect(errors).toContain(
+        'Asset cost must be a positive integer đồng amount.'
+      );
+      expect(errors.some((error) => error.includes('Useful life'))).toBe(true);
+      expect(
+        validateFixedAssetInput(data, {
+          code: 'FA-100',
+          name: 'Forklift',
+          cost: 150000000,
+          usefulLifeMonths: 601,
+        })
+      ).toHaveLength(1);
+    });
+
+    it('computes disposal amounts and entries from current valuation', () => {
+      const data = createSeedWorkspace();
+      const asset = data.fixedAssets[0];
+      const { accumulated, netBookValue } = assetDisposalAmounts(asset);
+      expect(accumulated).toBeGreaterThan(0);
+      expect(netBookValue).toBe(asset.cost - accumulated);
+
+      const entries = assetDisposalEntries(asset);
+      expect(entries).toHaveLength(3);
+      expect(entries[0]).toMatchObject({
+        accountCode: '214',
+        debit: accumulated,
+        credit: 0,
+      });
+      expect(entries[1]).toMatchObject({
+        accountCode: '811',
+        debit: netBookValue,
+        credit: 0,
+      });
+      expect(entries[2]).toMatchObject({
+        accountCode: '211',
+        debit: 0,
+        credit: asset.cost,
+      });
+      const debit = entries.reduce((total, entry) => total + entry.debit, 0);
+      const credit = entries.reduce((total, entry) => total + entry.credit, 0);
+      expect(debit).toBe(credit);
+    });
+
+    it('omits the write-off expense line for fully depreciated assets', () => {
+      const asset = {
+        id: 'asset-x',
+        code: 'FA-X',
+        name: 'Fully depreciated',
+        cost: 100000000,
+        usefulLifeMonths: 48,
+        elapsedMonths: 48,
+        status: 'active' as const,
+      };
+      const entries = assetDisposalEntries(asset);
+      expect(entries).toHaveLength(2);
+      expect(entries.every((entry) => entry.accountCode !== '811')).toBe(true);
+    });
+
+    it('validates disposal documents against staleness, duplicates and disposed assets', () => {
+      const data = createSeedWorkspace();
+      const asset = data.fixedAssets[0];
+      const validDocument = {
+        type: 'assetDisposal' as const,
+        status: 'pendingApproval' as const,
+        fixedAssetId: asset.id,
+        entries: assetDisposalEntries(asset).map((entry, index) => ({
+          ...entry,
+          id: `entry-${index}`,
+        })),
+      };
+      expect(validateAssetDisposalDocument(data, validDocument)).toEqual([]);
+
+      const stale = {
+        ...validDocument,
+        entries: validDocument.entries.map((entry) =>
+          entry.accountCode === '811'
+            ? { ...entry, debit: entry.debit - 1 }
+            : entry
+        ),
+      };
+      expect(
+        validateAssetDisposalDocument(data, stale).some((error) =>
+          error.includes('stale')
+        )
+      ).toBe(true);
+
+      const withDuplicate = {
+        ...data,
+        documents: [
+          ...data.documents,
+          {
+            ...validDocument,
+            id: 'doc-disposal-open',
+            number: 'DSP-1',
+            date: '2026-12-30',
+            description: '',
+            eInvoiceState: 'notApplicable' as const,
+            createdAt: 'x',
+          },
+        ],
+      };
+      expect(
+        validateAssetDisposalDocument(withDuplicate, validDocument).some(
+          (error) => error.includes('open disposal')
+        )
+      ).toBe(true);
+
+      const disposedData = {
+        ...data,
+        fixedAssets: data.fixedAssets.map((candidate) =>
+          candidate.id === asset.id
+            ? { ...candidate, status: 'disposed' as const }
+            : candidate
+        ),
+      };
+      expect(
+        validateAssetDisposalDocument(disposedData, validDocument).some(
+          (error) => error.includes('already been disposed')
+        )
+      ).toBe(true);
+
+      expect(
+        validateAssetDisposalDocument(data, {
+          ...validDocument,
+          fixedAssetId: 'missing-asset',
+        })
+      ).toContain('Disposal target asset was not found.');
+    });
+
+    it('rejects depreciation for disposed assets and ignores disposal docs in period checks', () => {
+      const data = createSeedWorkspace();
+      const asset = data.fixedAssets[0];
+      const disposedData = {
+        ...data,
+        fixedAssets: data.fixedAssets.map((candidate) =>
+          candidate.id === asset.id
+            ? { ...candidate, status: 'disposed' as const }
+            : candidate
+        ),
+      };
+      const depreciationDocument = {
+        type: 'journal' as const,
+        date: '2027-01-15',
+        fixedAssetId: asset.id,
+        entries: [],
+      };
+      expect(
+        validateDepreciationDocument(disposedData, depreciationDocument).some(
+          (error) => error.includes('disposed')
+        )
+      ).toBe(true);
+    });
+
+    it('normalizes legacy workspaces with default asset status and merged accounts', () => {
+      const legacy = JSON.parse(
+        JSON.stringify(createSeedWorkspace())
+      ) as ReturnType<typeof createSeedWorkspace>;
+      legacy.fixedAssets = legacy.fixedAssets.map((asset) => {
+        const clone = { ...asset } as Partial<typeof asset>;
+        delete clone.status;
+        return clone as typeof asset;
+      });
+      legacy.accounts = legacy.accounts.filter(
+        (account) => account.code !== '811'
+      );
+      const normalized = normalizeWorkspaceData(legacy);
+      expect(
+        normalized.fixedAssets.every((asset) => asset.status === 'active')
+      ).toBe(true);
+      expect(
+        normalized.accounts.some((account) => account.code === '811')
+      ).toBe(true);
     });
   });
 });

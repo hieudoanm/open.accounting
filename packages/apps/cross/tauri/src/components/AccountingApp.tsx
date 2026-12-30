@@ -60,6 +60,10 @@ import {
 } from '@/lib/accounting';
 import LoadingSkeleton from '@/components/LoadingSkeleton';
 import CompanyProfileCard from '@/components/CompanyProfileCard';
+import {
+  DisposeAssetButton,
+  NewAssetModal,
+} from '@/components/FixedAssetForms';
 import MasterDataModule from '@/components/MasterDataModule';
 import WorkspaceManagerCard from '@/components/WorkspaceManagerCard';
 import { useAccounting } from '@/lib/useAccounting';
@@ -114,6 +118,7 @@ const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   inventoryTransfer: 'Inventory transfer',
   invoiceAdjustment: 'E-invoice adjustment',
   invoiceCancellation: 'E-invoice cancellation',
+  assetDisposal: 'Asset disposal',
   journal: 'Manual journal',
 };
 
@@ -1154,6 +1159,7 @@ function NewDocumentModal({
     inventoryTransfer: ['156', '156'],
     invoiceAdjustment: ['642', '331'],
     invoiceCancellation: ['642', '331'],
+    assetDisposal: ['214', '211'],
     journal: ['642', '112'],
   };
   const [debitAccount, setDebitAccount] = useState(defaults.receipt[0]);
@@ -2499,6 +2505,7 @@ export default function AccountingApp() {
     null
   );
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [assetModalOpen, setAssetModalOpen] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [documentSeed, setDocumentSeed] = useState({
     number: 'DOC-0001',
@@ -2590,6 +2597,15 @@ export default function AccountingApp() {
       setActiveModule('approvals');
     } catch (cause) {
       showError(cause, 'Could not create depreciation journal.');
+    }
+  };
+
+  const disposeAsset = (assetId: string) => {
+    try {
+      accounting.createAssetDisposalDocument(assetId);
+      setActiveModule('approvals');
+    } catch (cause) {
+      showError(cause, 'Could not create the disposal document.');
     }
   };
 
@@ -3056,14 +3072,22 @@ export default function AccountingApp() {
               approval increments elapsed useful life.
             </p>
           </div>
-          <span className="badge badge-outline font-mono">
-            period {currentPeriod}
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="badge badge-outline font-mono">
+              period {currentPeriod}
+            </span>
+            <button
+              type="button"
+              className="btn btn-neutral btn-sm"
+              onClick={() => setAssetModalOpen(true)}>
+              <PiFilePlus /> New asset
+            </button>
+          </div>
         </div>
         {data.fixedAssets.length === 0 ? (
           <EmptyState
             title="No fixed assets"
-            body="Import or seed fixed-asset master data before depreciation can be queued."
+            body="Create the first fixed asset to start tracking depreciation and disposal."
           />
         ) : (
           <div className="overflow-x-auto">
@@ -3082,18 +3106,27 @@ export default function AccountingApp() {
               </thead>
               <tbody>
                 {data.fixedAssets.map((asset) => {
+                  const disposed = (asset.status ?? 'active') === 'disposed';
                   const fullyDepreciated =
                     asset.elapsedMonths >= asset.usefulLifeMonths;
                   const periodDocument = data.documents.find(
                     (document) =>
+                      document.type === 'journal' &&
                       document.fixedAssetId === asset.id &&
                       document.status !== 'cancelled' &&
                       document.date.slice(0, 7) === currentPeriod
                   );
                   return (
-                    <tr key={asset.id}>
+                    <tr key={asset.id} className={disposed ? 'opacity-55' : ''}>
                       <td className="font-mono font-bold">{asset.code}</td>
-                      <td>{asset.name}</td>
+                      <td>
+                        {asset.name}
+                        {disposed ? (
+                          <span className="badge badge-error badge-soft badge-sm ml-2">
+                            disposed
+                          </span>
+                        ) : null}
+                      </td>
                       <td className="text-right font-mono">
                         {formatVnd(asset.cost)}
                       </td>
@@ -3115,30 +3148,36 @@ export default function AccountingApp() {
                         {asset.elapsedMonths}/{asset.usefulLifeMonths}
                       </td>
                       <td>
-                        <div className="flex justify-end">
-                          <button
-                            className="btn btn-xs btn-outline"
-                            aria-label={
-                              fullyDepreciated
-                                ? `Depreciation complete for ${asset.code}`
+                        <div className="flex justify-end gap-1">
+                          {!disposed ? (
+                            <button
+                              className="btn btn-xs btn-outline"
+                              aria-label={
+                                fullyDepreciated
+                                  ? `Depreciation complete for ${asset.code}`
+                                  : periodDocument
+                                    ? periodDocument.status === 'approved'
+                                      ? `Depreciation posted for ${asset.code}`
+                                      : `Depreciation queued for ${asset.code}`
+                                    : `Queue depreciation for ${asset.code}`
+                              }
+                              disabled={
+                                fullyDepreciated || Boolean(periodDocument)
+                              }
+                              onClick={() => createDepreciation(asset.id)}>
+                              {fullyDepreciated
+                                ? 'Fully depreciated'
                                 : periodDocument
                                   ? periodDocument.status === 'approved'
-                                    ? `Depreciation posted for ${asset.code}`
-                                    : `Depreciation queued for ${asset.code}`
-                                  : `Queue depreciation for ${asset.code}`
-                            }
-                            disabled={
-                              fullyDepreciated || Boolean(periodDocument)
-                            }
-                            onClick={() => createDepreciation(asset.id)}>
-                            {fullyDepreciated
-                              ? 'Fully depreciated'
-                              : periodDocument
-                                ? periodDocument.status === 'approved'
-                                  ? 'Posted'
-                                  : 'Queued'
-                                : 'Queue month'}
-                          </button>
+                                    ? 'Posted'
+                                    : 'Queued'
+                                  : 'Queue month'}
+                            </button>
+                          ) : null}
+                          <DisposeAssetButton
+                            asset={asset}
+                            onDispose={disposeAsset}
+                          />
                         </div>
                       </td>
                     </tr>
@@ -3367,6 +3406,12 @@ export default function AccountingApp() {
           data={data}
           document={selectedDocument}
           onClose={() => setSelectedDocumentId(null)}
+        />
+      ) : null}
+      {assetModalOpen ? (
+        <NewAssetModal
+          accounting={accounting}
+          onClose={() => setAssetModalOpen(false)}
         />
       ) : null}
       {documentModalOpen ? (

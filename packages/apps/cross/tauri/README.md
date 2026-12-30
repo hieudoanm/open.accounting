@@ -56,6 +56,10 @@ parties, items and warehouses, and JSON import/export.
 | ------------------------------------------------------ | -------------------------------------------------------------------------- |
 | ![Master data](screenshots/desktop/23-master-data.png) | ![Master data item form](screenshots/desktop/24-master-data-item-form.png) |
 
+| Fixed-asset register with disposal                       | New fixed-asset form                                           |
+| -------------------------------------------------------- | -------------------------------------------------------------- |
+| ![Fixed assets](screenshots/desktop/09-fixed-assets.png) | ![New fixed asset](screenshots/desktop/25-new-fixed-asset.png) |
+
 | Inventory transfer form                                                  | Settings with persistence backend                |
 | ------------------------------------------------------------------------ | ------------------------------------------------ |
 | ![Inventory transfer](screenshots/desktop/18-new-inventory-transfer.png) | ![Settings](screenshots/desktop/13-settings.png) |

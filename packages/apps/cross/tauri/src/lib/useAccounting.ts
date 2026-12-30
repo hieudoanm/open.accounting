@@ -20,9 +20,14 @@ import {
   normalizeSku,
   normalizeTaxCode,
   normalizeWarehouseCode,
+  assetDisposalEntries,
+  normalizeAssetCode,
+  validateAssetDisposalDocument,
   validateCompanyProfileInput,
   validateDocument,
   validateDepreciationDocument,
+  validateFixedAssetInput,
+  type FixedAssetInput,
   validateItemInput,
   validatePartyInput,
   validateWarehouseInput,
@@ -91,6 +96,8 @@ export interface AccountingState {
   createDocument: (input: DocumentInput) => string;
   createInvoiceCorrectionDocument: (input: InvoiceCorrectionInput) => string;
   createDepreciationDocument: (assetId: string) => string;
+  saveFixedAsset: (input: FixedAssetInput) => string;
+  createAssetDisposalDocument: (assetId: string) => string;
   createBankStatementLine: (input: {
     date: string;
     reference: string;
@@ -349,6 +356,13 @@ export function useAccounting(): AccountingState {
       if (correctionErrors.length > 0) {
         throw new Error(correctionErrors.join(' '));
       }
+      const disposalInputErrors = validateAssetDisposalDocument(data, {
+        ...input,
+        status: 'draft',
+      });
+      if (disposalInputErrors.length > 0) {
+        throw new Error(disposalInputErrors.join(' '));
+      }
       const now = new Date().toISOString();
       const document: AccountingDocument = {
         ...input,
@@ -440,6 +454,68 @@ export function useAccounting(): AccountingState {
       const errors = [
         ...validateDocument(document, data.accounts),
         ...validateDepreciationDocument(data, document),
+      ];
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      setData((current) => ({
+        ...current,
+        documents: [document, ...current.documents],
+      }));
+      return document.id;
+    },
+    [data]
+  );
+
+  const saveFixedAsset = useCallback(
+    (input: FixedAssetInput) => {
+      const errors = validateFixedAssetInput(data, input);
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      const asset = {
+        id: makeId('asset'),
+        code: normalizeAssetCode(input.code),
+        name: input.name.trim(),
+        cost: input.cost,
+        usefulLifeMonths: input.usefulLifeMonths,
+        elapsedMonths: 0,
+        status: 'active' as const,
+      };
+      setData((current) => ({
+        ...current,
+        fixedAssets: [...current.fixedAssets, asset],
+      }));
+      return asset.id;
+    },
+    [data]
+  );
+
+  const createAssetDisposalDocument = useCallback(
+    (assetId: string) => {
+      const asset = data.fixedAssets.find(
+        (candidate) => candidate.id === assetId
+      );
+      if (!asset) throw new Error('Fixed asset not found.');
+      if ((asset.status ?? 'active') === 'disposed') {
+        throw new Error(`${asset.code} has already been disposed.`);
+      }
+      const now = new Date().toISOString();
+      const date = now.slice(0, 10);
+      const document: AccountingDocument = {
+        id: makeId('doc'),
+        type: 'assetDisposal',
+        number: `DSP-${asset.code}-${date.replaceAll('-', '')}`,
+        date,
+        description: `Disposal write-off of ${asset.name} (${asset.code})`,
+        status: 'pendingApproval',
+        eInvoiceState: 'notApplicable',
+        fixedAssetId: asset.id,
+        createdAt: now,
+        entries: assetDisposalEntries(asset).map((entry) => ({
+          ...entry,
+          id: makeId('entry'),
+        })),
+      };
+      const errors = [
+        ...validateDocument(document, data.accounts),
+        ...validateAssetDisposalDocument(data, document),
       ];
       if (errors.length > 0) throw new Error(errors.join(' '));
       setData((current) => ({
@@ -617,6 +693,14 @@ export function useAccounting(): AccountingState {
         if (correctionErrors.length > 0) {
           throw new Error(correctionErrors.join(' '));
         }
+        const disposalErrors = validateAssetDisposalDocument(
+          data,
+          document,
+          documentId
+        );
+        if (disposalErrors.length > 0) {
+          throw new Error(disposalErrors.join(' '));
+        }
         applyInventoryMovement(data, document);
       }
       setData((current) => {
@@ -641,7 +725,9 @@ export function useAccounting(): AccountingState {
           warehouseStocks:
             inventoryMovement?.warehouseStocks ?? current.warehouseStocks,
           fixedAssets:
-            next === 'approved' && document.fixedAssetId
+            next === 'approved' &&
+            document.fixedAssetId &&
+            document.type === 'journal'
               ? current.fixedAssets.map((asset) =>
                   asset.id === document.fixedAssetId
                     ? {
@@ -653,7 +739,13 @@ export function useAccounting(): AccountingState {
                       }
                     : asset
                 )
-              : current.fixedAssets,
+              : next === 'approved' && document.type === 'assetDisposal'
+                ? current.fixedAssets.map((asset) =>
+                    asset.id === document.fixedAssetId
+                      ? { ...asset, status: 'disposed' as const }
+                      : asset
+                  )
+                : current.fixedAssets,
           invoices:
             correctionState && correctedInvoice
               ? current.invoices.map((invoice) =>
@@ -942,6 +1034,8 @@ export function useAccounting(): AccountingState {
     createDocument,
     createInvoiceCorrectionDocument,
     createDepreciationDocument,
+    saveFixedAsset,
+    createAssetDisposalDocument,
     createBankStatementLine,
     importBankStatementLines,
     autoMatchBankStatementLines,

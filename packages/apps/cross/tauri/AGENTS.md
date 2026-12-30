@@ -21,6 +21,8 @@ Implemented first slice:
   cash-flow summaries
 - fixed-asset depreciation journal generation and approval-driven useful-life
   updates
+- fixed-asset creation with validated master data and approval-controlled
+  disposal write-off journals (214/811 against 211)
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

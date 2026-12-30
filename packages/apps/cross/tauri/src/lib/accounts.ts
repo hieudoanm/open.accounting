@@ -70,4 +70,10 @@ export const TT99_ACCOUNTS: Account[] = [
     category: 'expense',
     normalSide: 'debit',
   },
+  {
+    code: '811',
+    name: 'Other expenses',
+    category: 'expense',
+    normalSide: 'debit',
+  },
 ];

@@ -65,7 +65,14 @@ key is versioned for future migrations.
 - Source invoices become adjusted or cancelled only when the linked correction
   document is approved; the source accounting document remains immutable
 - A fixed asset may have at most one non-cancelled depreciation journal per
-  month; approving that journal increments elapsed useful life by one month
+  month; approving that journal increments elapsed useful life by one month.
+  Assets carry an active/disposed lifecycle; depreciation cannot be generated
+  for disposed assets
+- Asset disposal documents derecognize exactly the asset's current accumulated
+  depreciation (214) and net book value (811) against the asset cost account
+  (211); at most one open disposal may exist per asset, disposal entries are
+  revalidated for staleness at approval, and approving a disposal marks the
+  asset disposed without further lifecycle mutation
 - Warehouse stock may not become negative; sales, decrease adjustments and
   quantity-carrying invoice corrections check availability in the selected
   warehouse, not only aggregate item stock. Approval updates aggregate item

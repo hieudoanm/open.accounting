@@ -390,6 +390,7 @@ export function createSeedWorkspace(): WorkspaceData {
         cost: 720_000_000,
         usefulLifeMonths: 96,
         elapsedMonths: 18,
+        status: 'active',
       },
       {
         id: 'asset-2',
@@ -398,6 +399,7 @@ export function createSeedWorkspace(): WorkspaceData {
         cost: 96_000_000,
         usefulLifeMonths: 60,
         elapsedMonths: 9,
+        status: 'active',
       },
     ],
     warehouses: [

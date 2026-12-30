@@ -1,3 +1,4 @@
+import { TT99_ACCOUNTS } from './accounts';
 import type {
   Account,
   AccountingDocument,
@@ -1928,12 +1929,8 @@ export function validateDepreciationDocument(
   >,
   excludeDocumentId?: string
 ): string[] {
-  if (!document.fixedAssetId) return [];
+  if (!document.fixedAssetId || document.type !== 'journal') return [];
   const errors: string[] = [];
-  if (document.type !== 'journal') {
-    errors.push('Depreciation must be posted as a manual journal.');
-    return errors;
-  }
   const asset = data.fixedAssets.find(
     (candidate) => candidate.id === document.fixedAssetId
   );
@@ -1954,10 +1951,14 @@ export function validateDepreciationDocument(
   if (asset.elapsedMonths >= asset.usefulLifeMonths) {
     errors.push(`${asset.code} is already fully depreciated.`);
   }
+  if ((asset.status ?? 'active') === 'disposed') {
+    errors.push(`${asset.code} has been disposed and cannot be depreciated.`);
+  }
   const period = document.date.slice(0, 7);
   const duplicate = data.documents.some(
     (candidate) =>
       candidate.id !== excludeDocumentId &&
+      candidate.type === 'journal' &&
       candidate.fixedAssetId === asset.id &&
       candidate.status !== 'cancelled' &&
       candidate.date.slice(0, 7) === period
@@ -2361,8 +2362,19 @@ export function normalizeWorkspaceData(data: WorkspaceData): WorkspaceData {
   const bankStatementLines = Array.isArray(data.bankStatementLines)
     ? data.bankStatementLines
     : [];
+  const accountCodes = new Set(data.accounts.map((account) => account.code));
+  const accounts = [
+    ...data.accounts,
+    ...TT99_ACCOUNTS.filter((account) => !accountCodes.has(account.code)),
+  ];
+  const fixedAssets = data.fixedAssets.map((asset) => ({
+    ...asset,
+    status: asset.status ?? 'active',
+  }));
   return {
     ...data,
+    accounts,
+    fixedAssets,
     warehouses,
     warehouseStocks,
     bankStatementLines,
@@ -2525,4 +2537,143 @@ export function validateWarehouseInput(
   }
   if (!input.name.trim()) errors.push('Warehouse name is required.');
   return errors;
+}
+
+export interface FixedAssetInput {
+  code: string;
+  name: string;
+  cost: number;
+  usefulLifeMonths: number;
+}
+
+export function normalizeAssetCode(code: string): string {
+  return code.trim().toUpperCase();
+}
+
+export function validateFixedAssetInput(
+  data: WorkspaceData,
+  input: FixedAssetInput,
+  existingAssetId?: string
+): string[] {
+  const errors: string[] = [];
+  const code = normalizeAssetCode(input.code);
+  if (!/^[A-Z0-9][A-Z0-9-]{0,15}$/.test(code)) {
+    errors.push(
+      'Asset code must start with a letter or digit and use only letters, digits and dashes (at most 16 characters).'
+    );
+  }
+  if (
+    data.fixedAssets.some(
+      (asset) => asset.code === code && asset.id !== existingAssetId
+    )
+  ) {
+    errors.push(`Asset code ${code} is already in use.`);
+  }
+  if (!input.name.trim()) errors.push('Asset name is required.');
+  if (!Number.isInteger(input.cost) || input.cost <= 0) {
+    errors.push('Asset cost must be a positive integer đồng amount.');
+  }
+  if (
+    !Number.isInteger(input.usefulLifeMonths) ||
+    input.usefulLifeMonths < 1 ||
+    input.usefulLifeMonths > 600
+  ) {
+    errors.push(
+      'Useful life must be a whole number of months between 1 and 600.'
+    );
+  }
+  return errors;
+}
+
+export function assetDisposalAmounts(
+  asset: Pick<FixedAsset, 'cost' | 'usefulLifeMonths' | 'elapsedMonths'>
+): {
+  accumulated: number;
+  netBookValue: number;
+} {
+  return {
+    accumulated: accumulatedDepreciation(asset),
+    netBookValue: netBookValue(asset),
+  };
+}
+
+export function assetDisposalEntries(asset: FixedAsset): Omit<Entry, 'id'>[] {
+  const { accumulated, netBookValue } = assetDisposalAmounts(asset);
+  const entries: Omit<Entry, 'id'>[] = [];
+  if (accumulated > 0) {
+    entries.push({
+      accountCode: '214',
+      debit: accumulated,
+      credit: 0,
+      memo: `${asset.code} reverse accumulated depreciation`,
+    });
+  }
+  if (netBookValue > 0) {
+    entries.push({
+      accountCode: '811',
+      debit: netBookValue,
+      credit: 0,
+      memo: `${asset.code} remaining book value written off`,
+    });
+  }
+  entries.push({
+    accountCode: '211',
+    debit: 0,
+    credit: asset.cost,
+    memo: `${asset.code} derecognize asset cost`,
+  });
+  return entries;
+}
+
+export function validateAssetDisposalDocument(
+  data: WorkspaceData,
+  document: Pick<
+    AccountingDocument,
+    'type' | 'entries' | 'fixedAssetId' | 'status'
+  >,
+  excludeDocumentId?: string
+): string[] {
+  if (document.type !== 'assetDisposal') return [];
+  const errors: string[] = [];
+  if (!document.fixedAssetId) {
+    errors.push('Disposal documents must reference a fixed asset.');
+    return errors;
+  }
+  const asset = data.fixedAssets.find(
+    (candidate) => candidate.id === document.fixedAssetId
+  );
+  if (!asset) {
+    errors.push('Disposal target asset was not found.');
+    return errors;
+  }
+  if ((asset.status ?? 'active') === 'disposed') {
+    errors.push(`${asset.code} has already been disposed.`);
+  }
+  const openDuplicate = data.documents.some(
+    (candidate) =>
+      candidate.id !== excludeDocumentId &&
+      candidate.type === 'assetDisposal' &&
+      candidate.fixedAssetId === asset.id &&
+      (candidate.status === 'draft' || candidate.status === 'pendingApproval')
+  );
+  if (openDuplicate) {
+    errors.push(`${asset.code} already has an open disposal document.`);
+  }
+  const expected = assetDisposalEntries(asset);
+  const actual = document.entries.map((entry) => ({
+    accountCode: entry.accountCode,
+    debit: entry.debit,
+    credit: entry.credit,
+  }));
+  const expectedSimple = expected.map((entry) => ({
+    accountCode: entry.accountCode,
+    debit: entry.debit,
+    credit: entry.credit,
+  }));
+  if (JSON.stringify(actual) !== JSON.stringify(expectedSimple)) {
+    errors.push(
+      'Disposal postings are stale or incorrect; recreate the disposal document for current cost and accumulated depreciation.'
+    );
+  }
+  return [...new Set(errors)];
 }

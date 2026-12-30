@@ -116,6 +116,17 @@ try {
     await save(file);
   }
 
+  await openModule('Fixed assets');
+  await page.getByRole('button', { name: 'New asset' }).click();
+  await page.getByRole('textbox', { name: 'Code' }).fill('FA-100');
+  await page
+    .getByRole('textbox', { name: 'Name', exact: true })
+    .fill('Delivery truck');
+  await page.getByRole('spinbutton', { name: /Cost/ }).fill('540000000');
+  await page.getByRole('spinbutton', { name: /Useful life/ }).fill('96');
+  await save('25-new-fixed-asset.png');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
   await openModule('Master data');
   await save('23-master-data.png');
   await page.getByRole('button', { name: 'New item' }).click();

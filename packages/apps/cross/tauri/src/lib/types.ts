@@ -30,6 +30,7 @@ export type DocumentType =
   | 'inventoryTransfer'
   | 'invoiceAdjustment'
   | 'invoiceCancellation'
+  | 'assetDisposal'
   | 'journal';
 
 export type DocumentStatus =
@@ -101,6 +102,7 @@ export interface FixedAsset {
   cost: number;
   usefulLifeMonths: number;
   elapsedMonths: number;
+  status?: 'active' | 'disposed';
 }
 
 export interface Warehouse {

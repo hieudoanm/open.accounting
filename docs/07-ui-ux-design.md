@@ -12,7 +12,10 @@ Desktop-first workspace layout inside the Tauri shell.
 - Receipt/payment entry can allocate cash movements to open approved invoices
   and pre-fills the appropriate receivable/payable control accounts
 - Fixed assets expose accumulated and net-book values plus a monthly action that
-  queues depreciation journals for approval
+  queues depreciation journals for approval; a validated creation form registers
+  new assets, and a two-click disposal action drafts the write-off journal and
+  hands it to the approval queue, with disposed assets visibly badged and
+  excluded from further depreciation
 - E-invoices show effective net/VAT/gross amounts and linked correction status;
   adjustment uses a focused gross-amount form with a source-aware stock quantity
   field when the invoice moved inventory. Correction documents remain visible in

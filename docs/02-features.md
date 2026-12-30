@@ -37,6 +37,8 @@ Implemented local-first slices:
 - direct cash-flow summaries across operating, investing and financing activity
 - fixed-asset accumulated/net-book depreciation positions and monthly
   depreciation journals that enter the approval workflow
+- fixed-asset master-data creation with validation and approval-driven disposal
+  write-offs that derecognize accumulated depreciation and net book value
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

@@ -22,9 +22,12 @@ Implemented local-first slices:
 - cash movement summaries, cash/bank positions and document detail drill-down
 - purchase and sales invoices with integer VAT splitting
 - linked e-invoice records with draft issuance/registration plus approved
-  adjustment and cancellation correction documents for non-stock-moving
-  invoices; corrections preserve VAT proportions, protect settled balances and
-  update effective receivable/payable amounts only after approval
+  adjustment and cancellation correction documents; corrections preserve VAT
+  proportions, protect settled balances and update effective receivable/payable
+  amounts only after approval. Stock-moving corrections can carry quantities
+  that return or add warehouse stock, reverse or repeat sales COGS postings and
+  keep inventory valuation aligned with the ledger; price-only sales adjustments
+  remain available when no quantity is moved
 - stock-linked invoices that move inventory on approval, including
   weighted-average purchase cost and sales stock checks
 - receipt/payment allocation to open customer and supplier invoices, including

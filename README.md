@@ -45,12 +45,12 @@ The repository is a pnpm/Turborepo monorepo.
       <img src="packages/apps/cross/tauri/screenshots/desktop/18-new-inventory-transfer.png" alt="Warehouse transfer document form" />
     </td>
     <td>
-      <img src="packages/apps/cross/tauri/screenshots/desktop/21-einvoice-adjustment-form.png" alt="Linked e-invoice adjustment form" />
+      <img src="packages/apps/cross/tauri/screenshots/desktop/21-einvoice-adjustment-form.png" alt="Stock-aware linked e-invoice adjustment form" />
     </td>
   </tr>
   <tr>
     <td>
-      <img src="packages/apps/cross/tauri/screenshots/desktop/22-einvoice-adjustment-detail.png" alt="Invoice correction document detail" />
+      <img src="packages/apps/cross/tauri/screenshots/desktop/22-einvoice-adjustment-detail.png" alt="Inventory-aware invoice correction document detail" />
     </td>
     <td>
       <img src="packages/apps/cross/tauri/screenshots/desktop/20-empty-state.png" alt="Helpful empty states in the inventory module" />
@@ -73,19 +73,3 @@ The repository is a pnpm/Turborepo monorepo.
     </td>
   </tr>
 </table>
-
-## Commands
-
-```bash
-pnpm install
-pnpm dev            # landing on :3000, product app on :3300
-pnpm build          # static exports
-pnpm typecheck
-pnpm lint
-pnpm test
-pnpm dev:desktop    # Tauri desktop development shell
-pnpm build:desktop  # production desktop bundle
-```
-
-This is original software. It does not copy MISA code, copy, icons, or trade
-dress.

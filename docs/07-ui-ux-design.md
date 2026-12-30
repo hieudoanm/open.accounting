@@ -14,8 +14,10 @@ Desktop-first workspace layout inside the Tauri shell.
 - Fixed assets expose accumulated and net-book values plus a monthly action that
   queues depreciation journals for approval
 - E-invoices show effective net/VAT/gross amounts and linked correction status;
-  adjustment uses a focused gross-amount form, while correction documents remain
-  visible in the purchasing/sales document lists and approval queue
+  adjustment uses a focused gross-amount form with a source-aware stock quantity
+  field when the invoice moved inventory. Correction documents remain visible in
+  the purchasing/sales document lists and approval queue, including their
+  inventory/COGS posting lines in detail drill-down
 - Cash & banking includes statement-line entry, CSV import, auto-match
   suggestions, one-click match/unmatch and ignore/restore controls
 - Inventory shows per-warehouse badges, reorder-point purchase suggestions and

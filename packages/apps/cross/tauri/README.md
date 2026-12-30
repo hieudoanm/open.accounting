@@ -18,13 +18,14 @@ movement summaries, purchasing and sales invoices, integer VAT splitting, linked
 e-invoice lifecycle controls, stock movements on invoice approval,
 weighted-average inventory cost, invoice-linked receipt/payment settlement,
 over-settlement prevention, linked e-invoice adjustment/cancellation correction
-documents with settlement-aware validation and effective invoice amounts,
-receivable/payable aging, direct cash-flow reporting, fixed-asset depreciation
-journal workflows, manual and CSV-imported bank-statement reconciliation,
-warehouse-aware stock movements, inventory adjustment and transfer documents,
-reorder-point purchase suggestions, trial balance, income statement, VAT
-summary, fixed-asset master data, document detail drill-down, offline review
-hints, loading/empty/error state handling, and JSON import/export.
+documents with settlement-aware validation, effective invoice amounts and
+quantity-aware stock/COGS correction movements, receivable/payable aging, direct
+cash-flow reporting, fixed-asset depreciation journal workflows, manual and
+CSV-imported bank-statement reconciliation, warehouse-aware stock movements,
+inventory adjustment and transfer documents, reorder-point purchase suggestions,
+trial balance, income statement, VAT summary, fixed-asset master data, document
+detail drill-down, offline review hints, loading/empty/error state handling, and
+JSON import/export.
 
 ## Screenshots
 
@@ -40,7 +41,7 @@ hints, loading/empty/error state handling, and JSON import/export.
 | ---------------------------------------------- | -------------------------------------------------------------- | ------------------------------------------------------------------------ |
 | ![Reports](screenshots/desktop/11-reports.png) | ![Document detail](screenshots/desktop/14-document-detail.png) | ![Inventory transfer](screenshots/desktop/18-new-inventory-transfer.png) |
 
-| E-invoice adjustment form                                                         | Correction document detail                                                           |
+| Stock-aware e-invoice adjustment form                                             | Correction document detail                                                           |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | ![E-invoice adjustment form](screenshots/desktop/21-einvoice-adjustment-form.png) | ![Correction document detail](screenshots/desktop/22-einvoice-adjustment-detail.png) |
 

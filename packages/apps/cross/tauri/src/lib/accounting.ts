@@ -358,17 +358,35 @@ export function applyInventoryMovement(
     );
     return { items: data.items, warehouseStocks };
   }
-  const direction =
-    document.type === 'purchaseInvoice'
-      ? 'increase'
-      : document.type === 'salesInvoice'
-        ? 'decrease'
-        : document.type === 'inventoryAdjustment'
-          ? document.adjustmentDirection
-          : undefined;
+  let direction: 'increase' | 'decrease' | undefined;
+  if (document.type === 'purchaseInvoice') direction = 'increase';
+  else if (document.type === 'salesInvoice') direction = 'decrease';
+  else if (document.type === 'inventoryAdjustment') {
+    direction = document.adjustmentDirection;
+  } else if (isInvoiceCorrectionDocument(document)) {
+    const invoice = data.invoices.find(
+      (candidate) => candidate.id === document.correctedInvoiceId
+    );
+    if (!invoice) {
+      throw new Error(
+        'Inventory invoice corrections require a source invoice.'
+      );
+    }
+    const reversing =
+      document.type === 'invoiceCancellation' ||
+      document.correctionDirection === 'decrease';
+    direction =
+      invoice.direction === 'inbound'
+        ? reversing
+          ? 'decrease'
+          : 'increase'
+        : reversing
+          ? 'increase'
+          : 'decrease';
+  }
   if (!direction) {
     throw new Error(
-      'Inventory movements require a purchase invoice, sales invoice, inventory adjustment or inventory transfer.'
+      'Inventory movements require a supported invoice, correction, adjustment or transfer document.'
     );
   }
   const warehouseOnHand = warehouseStockQuantity(data, item.sku, warehouse.id);
@@ -385,13 +403,25 @@ export function applyInventoryMovement(
     warehouseOnHand + delta
   );
   const nextOnHand = item.onHand + delta;
+  const inventoryPostingAmount = document.entries
+    .filter((entry) => entry.accountCode === '156')
+    .reduce(
+      (total, entry) =>
+        total + (direction === 'increase' ? entry.debit : entry.credit),
+      0
+    );
+  const nextInventoryValue =
+    item.onHand * item.unitCost +
+    (direction === 'increase'
+      ? inventoryPostingAmount
+      : -inventoryPostingAmount);
+  if (nextInventoryValue < 0) {
+    throw new Error(`${item.sku} inventory value cannot become negative.`);
+  }
   const nextUnitCost =
-    document.type === 'purchaseInvoice'
-      ? Math.round(
-          (item.onHand * item.unitCost + documentInvoiceAmounts(document).net) /
-            nextOnHand
-        )
-      : item.unitCost;
+    nextOnHand === 0
+      ? item.unitCost
+      : Math.round(nextInventoryValue / nextOnHand);
   return {
     warehouseStocks,
     items: data.items.map((candidate) =>
@@ -1053,6 +1083,7 @@ export interface InvoiceCorrectionInput {
   description: string;
   correctionDirection?: InvoiceCorrectionDirection;
   grossAmount?: number;
+  quantity?: number;
 }
 
 interface InvoicePostingShape {
@@ -1060,6 +1091,13 @@ interface InvoicePostingShape {
   controlAccount: string;
   netAccount: string;
   vatAccount: '3331' | '33311';
+  stock?: {
+    itemSku: string;
+    warehouseId?: string;
+    quantity: number;
+    unitCost: number;
+    costAmount: number;
+  };
 }
 
 function invoicePostingShape(
@@ -1083,11 +1121,6 @@ function invoicePostingShape(
       'Corrected invoice direction does not match its source document.'
     );
   }
-  if (sourceDocument.itemSku) {
-    errors.push(
-      'Stock-moving invoices cannot be corrected by financial e-invoice documents yet.'
-    );
-  }
   if (errors.length > 0) return { errors };
 
   const grossAmount = invoice.netAmount + invoice.vatAmount;
@@ -1108,13 +1141,32 @@ function invoicePostingShape(
       ? entry.credit === invoice.vatAmount && entry.debit === 0
       : entry.debit === invoice.vatAmount && entry.credit === 0;
   };
+  const isOutboundCogs = (entry: Entry) =>
+    invoice.direction === 'outbound' &&
+    entry.accountCode === '632' &&
+    entry.debit > 0 &&
+    entry.credit === 0;
+  const isOutboundInventoryCost = (entry: Entry) =>
+    invoice.direction === 'outbound' &&
+    entry.accountCode === '156' &&
+    entry.credit > 0 &&
+    entry.debit === 0;
   const controlEntries = activeEntries.filter(isControl);
   const vatEntries = activeEntries.filter(isVat);
+  const cogsEntries = activeEntries.filter(isOutboundCogs);
+  const inventoryCostEntries = activeEntries.filter(isOutboundInventoryCost);
   const netEntries = activeEntries.filter(
-    (entry) => !isControl(entry) && !isVat(entry)
+    (entry) =>
+      !isControl(entry) &&
+      !isVat(entry) &&
+      !isOutboundCogs(entry) &&
+      !isOutboundInventoryCost(entry)
   );
   const netEntryAmount = (entry: Entry) =>
     invoice.direction === 'outbound' ? entry.credit : entry.debit;
+  const stockEntryCount = sourceDocument.itemSku
+    ? cogsEntries.length + inventoryCostEntries.length
+    : 0;
   if (
     controlEntries.length !== 1 ||
     netEntries.length !== 1 ||
@@ -1122,7 +1174,10 @@ function invoicePostingShape(
     (invoice.vatAmount > 0 && vatEntries.length !== 1) ||
     (invoice.vatAmount === 0 && vatEntries.length !== 0) ||
     activeEntries.length !==
-      controlEntries.length + netEntries.length + vatEntries.length
+      controlEntries.length +
+        netEntries.length +
+        vatEntries.length +
+        stockEntryCount
   ) {
     errors.push(
       `Invoice ${invoice.number} does not have a supported standard VAT posting shape.`
@@ -1140,12 +1195,75 @@ function invoicePostingShape(
     );
     return { errors };
   }
+
+  let stock: InvoicePostingShape['stock'];
+  if (sourceDocument.itemSku) {
+    const quantity = sourceDocument.quantity ?? 0;
+    const itemExists = data.items.some(
+      (item) => item.sku === sourceDocument.itemSku
+    );
+    const warehouseId = sourceDocument.warehouseId ?? data.warehouses[0]?.id;
+    if (
+      !itemExists ||
+      !Number.isInteger(quantity) ||
+      quantity <= 0 ||
+      !warehouseId
+    ) {
+      errors.push(
+        'Stock-moving invoice corrections require a valid item, quantity and warehouse.'
+      );
+    }
+    if (invoice.direction === 'outbound') {
+      const cogsAmount = cogsEntries[0]?.debit ?? 0;
+      const inventoryCostAmount = inventoryCostEntries[0]?.credit ?? 0;
+      if (
+        cogsEntries.length !== 1 ||
+        inventoryCostEntries.length !== 1 ||
+        cogsAmount !== inventoryCostAmount ||
+        cogsAmount <= 0
+      ) {
+        errors.push(
+          `Invoice ${invoice.number} does not have a supported inventory COGS posting shape.`
+        );
+      }
+      if (errors.length === 0) {
+        stock = {
+          itemSku: sourceDocument.itemSku,
+          warehouseId,
+          quantity,
+          unitCost: Math.round(cogsAmount / quantity),
+          costAmount: cogsAmount,
+        };
+      }
+    } else {
+      if (netEntry.accountCode !== '156') {
+        errors.push(
+          'Stock-moving purchase invoices must post their net amount to inventory (156).'
+        );
+      }
+      if (errors.length === 0) {
+        stock = {
+          itemSku: sourceDocument.itemSku,
+          warehouseId,
+          quantity,
+          unitCost: Math.round(invoice.netAmount / quantity),
+          costAmount: invoice.netAmount,
+        };
+      }
+    }
+  } else if (cogsEntries.length > 0 || inventoryCostEntries.length > 0) {
+    errors.push(
+      `Invoice ${invoice.number} does not have a supported inventory COGS posting shape.`
+    );
+  }
+  if (errors.length > 0) return { errors };
   return {
     shape: {
       sourceDocument,
       controlAccount,
       netAccount: netEntry.accountCode,
       vatAccount,
+      stock,
     },
     errors: [],
   };
@@ -1157,6 +1275,7 @@ function invoiceCorrectionEntries(
   kind: InvoiceCorrectionInput['kind'],
   correctionDirection: InvoiceCorrectionDirection | undefined,
   grossAmount: number,
+  quantity: number | undefined,
   memo: string
 ): Entry[] {
   const originalGross = invoice.netAmount + invoice.vatAmount;
@@ -1246,6 +1365,46 @@ function invoiceCorrectionEntries(
       `Payable increase for ${invoice.number}`
     );
   }
+
+  const correctionQuantity = quantity ?? 0;
+  if (
+    shape.stock &&
+    correctionQuantity > 0 &&
+    invoice.direction === 'outbound'
+  ) {
+    const costAmount = shape.stock.unitCost * correctionQuantity;
+    if (reversing) {
+      push(
+        'correction-inventory-return',
+        '156',
+        costAmount,
+        0,
+        `Inventory return for ${invoice.number}`
+      );
+      push(
+        'correction-cogs-reversal',
+        '632',
+        0,
+        costAmount,
+        'Cost of goods sold reversal'
+      );
+    } else {
+      push(
+        'correction-cogs',
+        '632',
+        costAmount,
+        0,
+        'Additional cost of goods sold'
+      );
+      push(
+        'correction-inventory-out',
+        '156',
+        0,
+        costAmount,
+        `Inventory issue for ${invoice.number}`
+      );
+    }
+  }
   return entries;
 }
 
@@ -1272,6 +1431,16 @@ export function buildInvoiceCorrectionDocumentInput(
       'Invoice adjustments need a positive integer gross amount.'
     );
   }
+  const correctionQuantity =
+    input.kind === 'cancellation' ? shape.stock?.quantity : input.quantity;
+  if (
+    correctionQuantity !== undefined &&
+    (!Number.isInteger(correctionQuantity) || correctionQuantity <= 0)
+  ) {
+    throw new Error(
+      'Stock correction quantities must be positive integers when provided.'
+    );
+  }
   const type =
     input.kind === 'cancellation' ? 'invoiceCancellation' : 'invoiceAdjustment';
   return {
@@ -1280,6 +1449,12 @@ export function buildInvoiceCorrectionDocumentInput(
     date: input.date,
     partyId: invoice.partyId,
     description: input.description,
+    itemSku:
+      shape.stock && correctionQuantity ? shape.stock.itemSku : undefined,
+    quantity:
+      shape.stock && correctionQuantity ? correctionQuantity : undefined,
+    warehouseId:
+      shape.stock && correctionQuantity ? shape.stock.warehouseId : undefined,
     correctedInvoiceId: invoice.id,
     correctionDirection,
     entries: invoiceCorrectionEntries(
@@ -1288,9 +1463,24 @@ export function buildInvoiceCorrectionDocumentInput(
       input.kind,
       correctionDirection,
       grossAmount,
+      correctionQuantity,
       input.description
     ),
   };
+}
+
+export function invoiceCorrectionGrossAmount(
+  data: WorkspaceData,
+  document: Pick<AccountingDocument, 'type' | 'entries' | 'correctedInvoiceId'>
+): number {
+  const invoice = data.invoices.find(
+    (candidate) => candidate.id === document.correctedInvoiceId
+  );
+  if (!invoice || !isInvoiceCorrectionDocument(document)) return 0;
+  const controlAccount = invoice.direction === 'outbound' ? '131' : '331';
+  return document.entries
+    .filter((entry) => entry.accountCode === controlAccount)
+    .reduce((total, entry) => total + entry.debit + entry.credit, 0);
 }
 
 export function invoiceCorrectionTotals(
@@ -1312,7 +1502,7 @@ export function invoiceCorrectionTotals(
       ) {
         return totals;
       }
-      const amount = sumEntries(document.entries).debit;
+      const amount = invoiceCorrectionGrossAmount(data, document);
       if (
         document.type === 'invoiceCancellation' ||
         document.correctionDirection === 'decrease'
@@ -1391,7 +1581,13 @@ export function validateInvoiceCorrection(
   data: WorkspaceData,
   document: Pick<
     AccountingDocument,
-    'type' | 'entries' | 'correctedInvoiceId' | 'correctionDirection'
+    | 'type'
+    | 'entries'
+    | 'correctedInvoiceId'
+    | 'correctionDirection'
+    | 'itemSku'
+    | 'quantity'
+    | 'warehouseId'
   >,
   excludeDocumentId?: string
 ): string[] {
@@ -1421,7 +1617,7 @@ export function validateInvoiceCorrection(
       'Invoice adjustments require an increase or decrease direction.'
     );
   }
-  const grossAmount = sumEntries(document.entries).debit;
+  const grossAmount = invoiceCorrectionGrossAmount(data, document);
   if (!Number.isInteger(grossAmount) || grossAmount <= 0) {
     errors.push('Invoice corrections need a positive integer gross amount.');
   }
@@ -1437,6 +1633,7 @@ export function validateInvoiceCorrection(
     kind,
     direction,
     grossAmount,
+    document.quantity,
     ''
   );
   const actual = postingFingerprint(document.entries);
@@ -1447,6 +1644,89 @@ export function validateInvoiceCorrection(
   ) {
     errors.push(
       'Invoice correction postings must exactly reverse or repeat the source invoice VAT posting shape.'
+    );
+  }
+
+  const correctionQuantity = document.quantity;
+  if (shape.stock) {
+    const hasQuantity = correctionQuantity !== undefined;
+    if (
+      hasQuantity &&
+      (!Number.isInteger(correctionQuantity) || correctionQuantity <= 0)
+    ) {
+      errors.push('Stock correction quantities must be positive integers.');
+    }
+    if (hasQuantity && document.itemSku !== shape.stock.itemSku) {
+      errors.push('Stock correction items must match the source invoice.');
+    }
+    const expectedWarehouseId =
+      shape.stock.warehouseId ?? data.warehouses[0]?.id;
+    if (
+      hasQuantity &&
+      (document.warehouseId ?? data.warehouses[0]?.id) !== expectedWarehouseId
+    ) {
+      errors.push('Stock correction warehouses must match the source invoice.');
+    }
+    if (!hasQuantity && (document.itemSku || document.warehouseId)) {
+      errors.push(
+        'Financial-only invoice corrections cannot carry stock movement metadata.'
+      );
+    }
+    if (
+      invoice.direction === 'inbound' &&
+      document.type === 'invoiceAdjustment' &&
+      correctionQuantity === undefined
+    ) {
+      errors.push(
+        'Stock-moving purchase adjustments require a quantity so inventory valuation stays consistent.'
+      );
+    }
+    if (
+      document.type === 'invoiceCancellation' &&
+      correctionQuantity !== shape.stock.quantity
+    ) {
+      errors.push(
+        'Stock-moving invoice cancellations must reverse the full source quantity.'
+      );
+    }
+    if (
+      hasQuantity &&
+      (kind === 'cancellation' || direction === 'decrease') &&
+      correctionQuantity
+    ) {
+      const netPreviouslyCorrectedQuantity = data.documents.reduce(
+        (total, candidate) => {
+          if (
+            candidate.id === excludeDocumentId ||
+            candidate.status !== 'approved' ||
+            candidate.correctedInvoiceId !== invoice.id ||
+            !isInvoiceCorrectionDocument(candidate)
+          ) {
+            return total;
+          }
+          const quantity = candidate.quantity ?? 0;
+          const decreasing =
+            candidate.type === 'invoiceCancellation' ||
+            candidate.correctionDirection === 'decrease';
+          return total + (decreasing ? -quantity : quantity);
+        },
+        0
+      );
+      const returnableQuantity =
+        shape.stock.quantity + netPreviouslyCorrectedQuantity;
+      if (correctionQuantity > returnableQuantity) {
+        errors.push(
+          `Stock correction quantity exceeds the correctable quantity of ${returnableQuantity}.`
+        );
+      }
+    }
+  } else if (
+    correctionQuantity !== undefined ||
+    document.itemSku ||
+    document.warehouseId
+  ) {
+    errors.push(
+      'Stock movement metadata requires a stock-moving source invoice.'
     );
   }
 
@@ -1489,7 +1769,7 @@ export function signedInvoiceCorrectionAmounts(
     (candidate) => candidate.id === document.correctedInvoiceId
   );
   if (!invoice) return null;
-  const gross = sumEntries(document.entries).debit;
+  const gross = invoiceCorrectionGrossAmount(data, document);
   const vatAccount = invoice.direction === 'outbound' ? '3331' : '33311';
   const vatMagnitude = document.entries
     .filter((entry) => entry.accountCode === vatAccount)

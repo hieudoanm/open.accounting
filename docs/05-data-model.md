@@ -14,8 +14,9 @@ schema key for future migrations.
   payments can reference the invoice they settle; depreciation journals can
   reference their fixed asset; stock-moving documents can reference their
   warehouse; transfers also reference a target warehouse; invoice corrections
-  reference their corrected invoice and, for adjustments, an increase/decrease
-  direction
+  reference their corrected invoice, an increase/decrease direction for
+  adjustments, and optionally the source item, quantity and warehouse when the
+  correction physically moves stock
 - **Invoice** — a linked inbound/outbound e-invoice record carrying original net
   and VAT amounts, lifecycle state and optional source-document reference;
   effective amounts derive from those original amounts plus approved linked
@@ -42,20 +43,31 @@ schema key for future migrations.
 - Open receivable/payable balances derive from effective approved source invoice
   amounts minus approved linked settlements; draft and pending documents never
   affect them
-- Invoice corrections require an issued source invoice backed by an approved,
-  non-stock-moving source document with a standard VAT posting shape. Their
-  entries must exactly reverse (decrease/cancel) or repeat (increase) that shape
-  using proportional integer net/VAT allocation
+- Invoice corrections require an issued source invoice backed by an approved
+  source document with a standard VAT posting shape. Stock-moving sales invoices
+  must also have a matching COGS (632) and inventory-issue (156) pair;
+  stock-moving purchase invoices must post their net amount to inventory (156).
+  Correction entries must exactly reverse (decrease/cancel) or repeat (increase)
+  that shape using proportional integer net/VAT allocation
+- Quantity-carrying sales corrections reverse or repeat inventory/COGS postings
+  at the source invoice unit cost; quantity-carrying purchase corrections move
+  stock in or back out through inventory (156). Purchase stock adjustments
+  require a quantity so item valuation remains consistent, while sales stock
+  adjustments may omit quantity for price-only corrections. Decrease quantities
+  may not exceed the correctable quantity after earlier approved corrections
 - Cancellation corrections apply to the full original invoice gross amount and
-  may be created only for issued invoices; adjustment corrections may increase
-  or decrease issued or already-adjusted invoices. A decrease may not reduce the
-  effective invoice balance below the amount already settled
+  full source stock quantity, and may be created only for issued invoices;
+  adjustment corrections may increase or decrease issued or already-adjusted
+  invoices. A decrease may not reduce the effective invoice balance below the
+  amount already settled
 - Source invoices become adjusted or cancelled only when the linked correction
   document is approved; the source accounting document remains immutable
 - A fixed asset may have at most one non-cancelled depreciation journal per
   month; approving that journal increments elapsed useful life by one month
-- Warehouse stock may not become negative; sales and decrease adjustments check
-  availability in the selected warehouse, not only aggregate item stock
+- Warehouse stock may not become negative; sales, decrease adjustments and
+  quantity-carrying invoice corrections check availability in the selected
+  warehouse, not only aggregate item stock. Approval updates aggregate item
+  valuation from the inventory posting amount as well as quantity
 - Inventory adjustments require an item, warehouse, direction and exact integer
   posting value derived from quantity times weighted-average unit cost
 - Inventory transfers require distinct source and target warehouses, sufficient

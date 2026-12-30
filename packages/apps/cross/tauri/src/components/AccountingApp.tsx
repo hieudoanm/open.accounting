@@ -249,6 +249,13 @@ function documentTotal(document: AccountingDocument): number {
     const amounts = documentInvoiceAmounts(document);
     return amounts.net + amounts.vat;
   }
+  if (isInvoiceCorrectionDocument(document)) {
+    return document.entries
+      .filter(
+        (entry) => entry.accountCode === '131' || entry.accountCode === '331'
+      )
+      .reduce((total, entry) => total + entry.debit + entry.credit, 0);
+  }
   return sumEntries(document.entries).debit;
 }
 
@@ -1795,11 +1802,18 @@ function InvoiceAdjustmentModal({
   const [correctionDirection, setCorrectionDirection] =
     useState<InvoiceCorrectionDirection>('decrease');
   const [grossAmount, setGrossAmount] = useState('');
+  const [quantity, setQuantity] = useState('');
   const [description, setDescription] = useState(
     `Adjustment for e-invoice ${invoice.number}`
   );
   const [error, setError] = useState('');
   const effectiveGross = effectiveInvoiceGross(data, invoice);
+  const sourceDocument = data.documents.find(
+    (document) => document.id === invoice.documentId
+  );
+  const sourceItem = data.items.find(
+    (item) => item.sku === sourceDocument?.itemSku
+  );
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -1812,6 +1826,16 @@ function InvoiceAdjustmentModal({
       setError('Enter a positive integer gross adjustment amount.');
       return;
     }
+    const correctionQuantity = quantity.trim()
+      ? Number.parseInt(quantity, 10)
+      : undefined;
+    if (
+      correctionQuantity !== undefined &&
+      (!Number.isInteger(correctionQuantity) || correctionQuantity <= 0)
+    ) {
+      setError('Enter a positive integer stock quantity, or leave it empty.');
+      return;
+    }
     try {
       const documentId = onCreate({
         number,
@@ -1819,6 +1843,7 @@ function InvoiceAdjustmentModal({
         description,
         correctionDirection,
         grossAmount: amount,
+        quantity: correctionQuantity,
       });
       onCreated(documentId);
     } catch (cause) {
@@ -1899,6 +1924,29 @@ function InvoiceAdjustmentModal({
                 invoice.
               </span>
             </label>
+            {sourceItem ? (
+              <label className="form-control md:col-span-2">
+                <span className="label-text mb-1 font-semibold">
+                  {invoice.direction === 'outbound'
+                    ? 'Stock quantity (optional)'
+                    : 'Stock quantity'}
+                </span>
+                <input
+                  className="input input-bordered w-full font-mono"
+                  inputMode="numeric"
+                  value={quantity}
+                  onChange={(event) => setQuantity(event.target.value)}
+                  placeholder={`Quantity in ${sourceItem.unit}s`}
+                  required={invoice.direction === 'inbound'}
+                />
+                <span className="label-text-alt text-base-content/45 mt-1">
+                  {invoice.direction === 'outbound'
+                    ? `Leave empty for a price-only sales correction. A quantity returns ${sourceItem.sku} to stock on decrease or issues it on increase.`
+                    : `Purchase stock corrections require a quantity. A decrease sends ${sourceItem.sku} back to the supplier; an increase receives additional stock.`}{' '}
+                  COGS and inventory valuation use the source invoice cost.
+                </span>
+              </label>
+            ) : null}
             <label className="form-control">
               <span className="label-text mb-1 font-semibold">Number</span>
               <input

@@ -135,12 +135,46 @@ try {
   await save('18-new-inventory-transfer.png');
   await page.locator('form').getByRole('button', { name: 'Cancel' }).click();
 
+  await page.evaluate(() => {
+    const key = 'open-accounting.workspace.v1';
+    const workspace = JSON.parse(window.localStorage.getItem(key));
+    workspace.documents = workspace.documents.map((document) =>
+      document.id === 'doc-sale-1'
+        ? {
+            ...document,
+            itemSku: 'SKU-001',
+            quantity: 2,
+            warehouseId: 'warehouse-main',
+            entries: [
+              ...document.entries,
+              {
+                id: 'screenshot-sale-cogs',
+                accountCode: '632',
+                debit: 290000,
+                credit: 0,
+                memo: 'Cost of goods sold',
+              },
+              {
+                id: 'screenshot-sale-inventory-out',
+                accountCode: '156',
+                debit: 0,
+                credit: 290000,
+                memo: 'Inventory issue cost',
+              },
+            ],
+          }
+        : document
+    );
+    window.localStorage.setItem(key, JSON.stringify(workspace));
+  });
+  await page.reload({ waitUntil: 'networkidle' });
   await openModule('E-invoices');
   await page
     .getByRole('row', { name: /EINV-000881/ })
     .getByRole('button', { name: 'Adjust' })
     .click();
   await page.getByLabel('Gross amount (integer đồng)').fill('110000000');
+  await page.getByLabel('Stock quantity (optional)').fill('1');
   await save('21-einvoice-adjustment-form.png');
   await page.getByRole('button', { name: 'Create adjustment draft' }).click();
   await page.getByText('ADJ-EINV-000881-1').first().waitFor();

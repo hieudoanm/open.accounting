@@ -33,12 +33,14 @@
   invoices, with proportional integer VAT allocation, exact posting validation,
   settlement-aware reduction limits, effective invoice amounts and
   approval-driven source state transitions
+- Inventory-aware e-invoice corrections that reverse or add warehouse stock,
+  reverse or repeat sales COGS postings, enforce correctable quantities and keep
+  item valuation aligned with inventory posting amounts
 
 ## Next
 
-1. Inventory-aware e-invoice corrections that also reverse or adjust stock/COGS
-2. Richer AI-assisted review as an optional offline-tolerant layer
-3. Native backend persistence once the local-first product model stabilizes
+1. Richer AI-assisted review as an optional offline-tolerant layer
+2. Native backend persistence once the local-first product model stabilizes
 
 ## Principles
 

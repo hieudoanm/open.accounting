@@ -15,8 +15,8 @@ Implemented first slice:
 - cash movement summaries, purchasing and sales document workflows
 - invoice VAT splitting and linked e-invoice lifecycle transitions
 - linked e-invoice adjustment/cancellation correction documents with exact
-  VAT-shape validation, settlement-aware reduction limits and effective invoice
-  amounts
+  VAT-shape validation, settlement-aware reduction limits, effective invoice
+  amounts and stock/COGS movement support for inventory-backed invoices
 - invoice-linked settlement allocation, receivable/payable aging and direct
   cash-flow summaries
 - fixed-asset depreciation journal generation and approval-driven useful-life

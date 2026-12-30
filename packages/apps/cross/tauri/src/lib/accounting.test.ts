@@ -22,6 +22,7 @@ import {
   incomeStatement,
   inventoryValue,
   invoiceAgingBucket,
+  invoiceCorrectionGrossAmount,
   invoiceSettlementRows,
   isWorkspaceData,
   monthlyDepreciation,
@@ -826,7 +827,7 @@ describe('invoice correction documents', () => {
     expect(effectiveInvoiceGross(workspace, workspace.invoices[0])).toBe(0);
   });
 
-  it('rejects over-reductions, unsupported stock-moving invoices and tampered postings', () => {
+  it('rejects over-reductions and tampered postings', () => {
     const workspace = createSeedWorkspace();
     const overReduction = buildInvoiceCorrectionDocumentInput(workspace, {
       invoiceId: 'inv-out-1',
@@ -841,43 +842,18 @@ describe('invoice correction documents', () => {
       validateInvoiceCorrection(workspace, overReduction).join(' ')
     ).toContain('unsettled correctable balance');
 
-    const stockSource = workspace.documents.find(
-      (document) => document.id === 'doc-sale-1'
-    );
-    if (!stockSource) throw new Error('missing seed sales invoice');
-    stockSource.itemSku = 'SKU-001';
-    stockSource.quantity = 1;
-    const stockCorrection = buildInvoiceCorrectionDocumentInput(
-      {
-        ...workspace,
-        documents: workspace.documents.map((document) =>
-          document.id === 'doc-sale-1'
-            ? { ...document, itemSku: undefined, quantity: undefined }
-            : document
-        ),
-      },
-      {
-        invoiceId: 'inv-out-1',
-        kind: 'adjustment',
-        correctionDirection: 'decrease',
-        grossAmount: 110_000_000,
-        number: 'ADJ-SHAPE',
-        date: '2026-12-22',
-        description: 'Shape baseline',
-      }
-    );
-    expect(
-      validateInvoiceCorrection(workspace, stockCorrection).join(' ')
-    ).toContain('Stock-moving invoices');
-
-    workspace.documents = workspace.documents.map((document) =>
-      document.id === 'doc-sale-1'
-        ? { ...document, itemSku: undefined, quantity: undefined }
-        : document
-    );
+    const baseline = buildInvoiceCorrectionDocumentInput(workspace, {
+      invoiceId: 'inv-out-1',
+      kind: 'adjustment',
+      correctionDirection: 'decrease',
+      grossAmount: 110_000_000,
+      number: 'ADJ-SHAPE',
+      date: '2026-12-22',
+      description: 'Shape baseline',
+    });
     const tampered = {
-      ...stockCorrection,
-      entries: stockCorrection.entries.map((entry) =>
+      ...baseline,
+      entries: baseline.entries.map((entry) =>
         entry.accountCode === '511'
           ? { ...entry, debit: entry.debit - 1 }
           : entry
@@ -886,6 +862,167 @@ describe('invoice correction documents', () => {
     expect(validateInvoiceCorrection(workspace, tampered).join(' ')).toContain(
       'exactly reverse or repeat'
     );
+  });
+
+  it('builds stock-aware sales returns with inventory and COGS reversal postings', () => {
+    const workspace = createSeedWorkspace();
+    workspace.documents = workspace.documents.map((document) =>
+      document.id === 'doc-sale-1'
+        ? {
+            ...document,
+            itemSku: 'SKU-001',
+            quantity: 2,
+            warehouseId: 'warehouse-main',
+            entries: [
+              ...document.entries,
+              {
+                id: 'sale-cogs',
+                accountCode: '632',
+                debit: 290_000,
+                credit: 0,
+                memo: 'Cost of goods sold',
+              },
+              {
+                id: 'sale-inventory-out',
+                accountCode: '156',
+                debit: 0,
+                credit: 290_000,
+                memo: 'Inventory issue cost',
+              },
+            ],
+          }
+        : document
+    );
+
+    const input = buildInvoiceCorrectionDocumentInput(workspace, {
+      invoiceId: 'inv-out-1',
+      kind: 'adjustment',
+      correctionDirection: 'decrease',
+      grossAmount: 110_000_000,
+      quantity: 1,
+      number: 'ADJ-STOCK-RETURN',
+      date: '2026-12-22',
+      description: 'Return one bag from the sale',
+    });
+
+    expect(input).toMatchObject({
+      itemSku: 'SKU-001',
+      quantity: 1,
+      warehouseId: 'warehouse-main',
+    });
+    expect(input.entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          accountCode: '511',
+          debit: 100_000_000,
+          credit: 0,
+        }),
+        expect.objectContaining({
+          accountCode: '3331',
+          debit: 10_000_000,
+          credit: 0,
+        }),
+        expect.objectContaining({
+          accountCode: '131',
+          debit: 0,
+          credit: 110_000_000,
+        }),
+        expect.objectContaining({
+          accountCode: '156',
+          debit: 145_000,
+          credit: 0,
+        }),
+        expect.objectContaining({
+          accountCode: '632',
+          debit: 0,
+          credit: 145_000,
+        }),
+      ])
+    );
+    expect(invoiceCorrectionGrossAmount(workspace, input)).toBe(110_000_000);
+    expect(sumEntries(input.entries)).toEqual({
+      debit: 110_145_000,
+      credit: 110_145_000,
+    });
+    expect(validateInvoiceCorrection(workspace, input)).toEqual([]);
+    expect(signedInvoiceCorrectionAmounts(workspace, input)).toEqual({
+      direction: 'outbound',
+      net: -100_000_000,
+      vat: -10_000_000,
+    });
+  });
+
+  it('enforces stock correction metadata and correctable quantity limits', () => {
+    const workspace = createSeedWorkspace();
+    workspace.documents = workspace.documents.map((document) =>
+      document.id === 'doc-sale-1'
+        ? {
+            ...document,
+            itemSku: 'SKU-001',
+            quantity: 2,
+            warehouseId: 'warehouse-main',
+            entries: [
+              ...document.entries,
+              {
+                id: 'sale-cogs',
+                accountCode: '632',
+                debit: 290_000,
+                credit: 0,
+                memo: 'Cost of goods sold',
+              },
+              {
+                id: 'sale-inventory-out',
+                accountCode: '156',
+                debit: 0,
+                credit: 290_000,
+                memo: 'Inventory issue cost',
+              },
+            ],
+          }
+        : document
+    );
+    const input = buildInvoiceCorrectionDocumentInput(workspace, {
+      invoiceId: 'inv-out-1',
+      kind: 'adjustment',
+      correctionDirection: 'decrease',
+      grossAmount: 110_000_000,
+      quantity: 1,
+      number: 'ADJ-STOCK-LIMIT',
+      date: '2026-12-22',
+      description: 'Stock return metadata baseline',
+    });
+
+    expect(validateInvoiceCorrection(workspace, input)).toEqual([]);
+    expect(
+      validateInvoiceCorrection(workspace, {
+        ...input,
+        itemSku: undefined,
+      }).join(' ')
+    ).toContain('items must match');
+    expect(
+      validateInvoiceCorrection(workspace, {
+        ...input,
+        warehouseId: 'warehouse-north',
+      }).join(' ')
+    ).toContain('warehouses must match');
+    expect(
+      validateInvoiceCorrection(workspace, {
+        ...input,
+        quantity: 3,
+      }).join(' ')
+    ).toContain('correctable quantity of 2');
+
+    const financialOnly = buildInvoiceCorrectionDocumentInput(workspace, {
+      invoiceId: 'inv-out-1',
+      kind: 'adjustment',
+      correctionDirection: 'decrease',
+      grossAmount: 110_000_000,
+      number: 'ADJ-PRICE-ONLY',
+      date: '2026-12-22',
+      description: 'Price-only stock invoice correction',
+    });
+    expect(financialOnly.itemSku).toBeUndefined();
+    expect(validateInvoiceCorrection(workspace, financialOnly)).toEqual([]);
   });
 });
 

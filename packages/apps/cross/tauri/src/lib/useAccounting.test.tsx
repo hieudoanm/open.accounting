@@ -807,7 +807,7 @@ describe('useAccounting workspace operations', () => {
     });
   });
 
-  it('rejects corrections for stock-moving and over-settled invoices', async () => {
+  it('rejects over-settled cancellations and excessive stock correction quantities', async () => {
     const { result } = renderHook(() => useAccounting());
     await waitFor(() => expect(result.current.hydrated).toBe(true));
 
@@ -827,7 +827,7 @@ describe('useAccounting workspace operations', () => {
         ...purchaseInput,
         number: 'PI-STOCK-CORRECTION',
         itemSku: 'SKU-001',
-        quantity: 1,
+        quantity: 10,
       });
     });
     act(() => {
@@ -848,12 +848,211 @@ describe('useAccounting workspace operations', () => {
         invoiceId: stockInvoice!.id,
         kind: 'adjustment',
         correctionDirection: 'decrease',
-        grossAmount: 1_000_000,
+        grossAmount: 11_000_000,
+        quantity: 11,
         number: 'ADJ-STOCK-BLOCKED',
         date: '2026-12-23',
-        description: 'Attempt to correct a stock-moving invoice',
+        description: 'Attempt to return more than the purchased quantity',
       })
-    ).toThrow('Stock-moving invoices');
+    ).toThrow('correctable quantity of 10');
+  });
+
+  it('applies purchase e-invoice corrections to warehouse stock', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    let sourceDocumentId = '';
+    act(() => {
+      sourceDocumentId = result.current.createDocument({
+        ...purchaseInput,
+        number: 'PI-STOCK-ADJUSTMENT',
+        itemSku: 'SKU-001',
+        quantity: 10,
+      });
+    });
+    act(() => {
+      result.current.transitionDocument(sourceDocumentId, 'pendingApproval');
+    });
+    act(() => {
+      result.current.transitionDocument(sourceDocumentId, 'approved');
+    });
+    const invoice = result.current.data.invoices.find(
+      (candidate) => candidate.documentId === sourceDocumentId
+    );
+    act(() => {
+      result.current.transitionInvoice(invoice!.id, 'issued');
+    });
+    const itemBeforeCorrection = result.current.data.items.find(
+      (item) => item.sku === 'SKU-001'
+    );
+    const quantityBeforeCorrection = itemBeforeCorrection?.onHand;
+
+    let correctionId = '';
+    act(() => {
+      correctionId = result.current.createInvoiceCorrectionDocument({
+        invoiceId: invoice!.id,
+        kind: 'adjustment',
+        correctionDirection: 'decrease',
+        grossAmount: 11_000_000,
+        quantity: 1,
+        number: 'ADJ-PI-STOCK',
+        date: '2026-12-23',
+        description: 'Return one purchased bag to the supplier',
+      });
+    });
+    expect(
+      result.current.data.documents.find(
+        (document) => document.id === correctionId
+      )
+    ).toMatchObject({
+      itemSku: 'SKU-001',
+      quantity: 1,
+      warehouseId: 'warehouse-main',
+    });
+    act(() => {
+      result.current.transitionDocument(correctionId, 'pendingApproval');
+    });
+    act(() => {
+      result.current.transitionDocument(correctionId, 'approved');
+    });
+
+    const correctedItem = result.current.data.items.find(
+      (item) => item.sku === 'SKU-001'
+    );
+    expect(correctedItem?.onHand).toBe((quantityBeforeCorrection ?? 0) - 1);
+    expect(correctedItem?.unitCost).toBe(
+      Math.round(
+        ((quantityBeforeCorrection ?? 0) *
+          (itemBeforeCorrection?.unitCost ?? 0) -
+          10_000_000) /
+          ((quantityBeforeCorrection ?? 0) - 1)
+      )
+    );
+    expect(
+      result.current.data.invoices.find(
+        (candidate) => candidate.id === invoice!.id
+      )?.state
+    ).toBe('adjusted');
+  });
+
+  it('applies sales e-invoice corrections to stock and COGS', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    let sourceDocumentId = '';
+    act(() => {
+      sourceDocumentId = result.current.createDocument(inventorySaleInput);
+    });
+    act(() => {
+      result.current.transitionDocument(sourceDocumentId, 'pendingApproval');
+    });
+    act(() => {
+      result.current.transitionDocument(sourceDocumentId, 'approved');
+    });
+    const invoice = result.current.data.invoices.find(
+      (candidate) => candidate.documentId === sourceDocumentId
+    );
+    act(() => {
+      result.current.transitionInvoice(invoice!.id, 'issued');
+    });
+    const quantityBeforeCorrection = result.current.data.items.find(
+      (item) => item.sku === 'SKU-001'
+    )?.onHand;
+
+    let correctionId = '';
+    act(() => {
+      correctionId = result.current.createInvoiceCorrectionDocument({
+        invoiceId: invoice!.id,
+        kind: 'adjustment',
+        correctionDirection: 'decrease',
+        grossAmount: 55_000_000,
+        quantity: 1,
+        number: 'ADJ-SI-STOCK',
+        date: '2026-12-23',
+        description: 'Customer returns one sold bag',
+      });
+    });
+    const correction = result.current.data.documents.find(
+      (document) => document.id === correctionId
+    );
+    expect(correction).toMatchObject({
+      itemSku: 'SKU-001',
+      quantity: 1,
+      warehouseId: 'warehouse-main',
+    });
+    expect(correction?.entries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          accountCode: '156',
+          debit: 145_000,
+          credit: 0,
+        }),
+        expect.objectContaining({
+          accountCode: '632',
+          debit: 0,
+          credit: 145_000,
+        }),
+      ])
+    );
+    act(() => {
+      result.current.transitionDocument(correctionId, 'pendingApproval');
+    });
+    act(() => {
+      result.current.transitionDocument(correctionId, 'approved');
+    });
+
+    expect(
+      result.current.data.items.find((item) => item.sku === 'SKU-001')?.onHand
+    ).toBe((quantityBeforeCorrection ?? 0) + 1);
+
+    let increaseCorrectionId = '';
+    act(() => {
+      increaseCorrectionId = result.current.createInvoiceCorrectionDocument({
+        invoiceId: invoice!.id,
+        kind: 'adjustment',
+        correctionDirection: 'increase',
+        grossAmount: 55_000_000,
+        quantity: 1,
+        number: 'ADJ-SI-STOCK-INCREASE',
+        date: '2026-12-24',
+        description: 'Additional sold bag on the same invoice',
+      });
+    });
+    expect(
+      result.current.data.documents.find(
+        (document) => document.id === increaseCorrectionId
+      )?.entries
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          accountCode: '632',
+          debit: 145_000,
+          credit: 0,
+        }),
+        expect.objectContaining({
+          accountCode: '156',
+          debit: 0,
+          credit: 145_000,
+        }),
+      ])
+    );
+    act(() => {
+      result.current.transitionDocument(
+        increaseCorrectionId,
+        'pendingApproval'
+      );
+    });
+    act(() => {
+      result.current.transitionDocument(increaseCorrectionId, 'approved');
+    });
+    expect(
+      result.current.data.items.find((item) => item.sku === 'SKU-001')?.onHand
+    ).toBe(quantityBeforeCorrection ?? 0);
+    expect(
+      result.current.data.invoices.find(
+        (candidate) => candidate.id === invoice!.id
+      )?.state
+    ).toBe('adjusted');
   });
 
   it('rejects invalid document and invoice transitions before mutating state', async () => {

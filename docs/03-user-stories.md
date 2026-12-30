@@ -17,7 +17,9 @@
 > As an accountant, I want issued e-invoice adjustments and cancellations to be
 > posted as reviewed correction documents linked to their source invoices, so
 > that approved ledger history remains immutable while VAT, receivable and
-> payable balances stay correct.
+> payable balances stay correct. When the source invoice moved stock, I want the
+> correction to reverse or add the related warehouse quantity and sales COGS
+> rather than leaving inventory behind.
 
 ## Accountant reconciling the bank
 

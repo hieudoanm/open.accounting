@@ -121,6 +121,9 @@
 - Per-item stock cards (the kho): chronological movement history with
   retroactively derived opening quantities, warehouse scoping and document
   drill-down
+- Document attachment metadata: file references registered against documents
+  in any status, with removal support, while binary content stays in the
+  user's own storage
 
 ## Next
 

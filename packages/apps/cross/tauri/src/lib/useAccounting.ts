@@ -36,6 +36,7 @@ import {
   validateAssetDisposalDocument,
   validateCompanyProfileInput,
   validateDocumentDuplication,
+  validateDocumentAttachment,
   validateDocumentNote,
   validateDocument,
   validateDepreciationDocument,
@@ -73,6 +74,7 @@ import { createSeedWorkspace } from './seed';
 import type {
   RecurringTemplate,
   RecurringTemplateInput,
+  DocumentAttachment,
   DocumentNote,
   AccountingDocument,
   DocumentInput,
@@ -144,6 +146,13 @@ export interface AccountingState {
   resetWorkspace: () => void;
   updateCompanyProfile: (input: CompanyProfileInput) => void;
   addDocumentNote: (documentId: string, text: string) => void;
+  addDocumentAttachment: (input: {
+    documentId: string;
+    fileName: string;
+    fileSize: number;
+    mimeType?: string;
+  }) => void;
+  removeDocumentAttachment: (attachmentId: string) => void;
   duplicateDocument: (documentId: string) => string;
   saveRecurringTemplate: (
     input: RecurringTemplateInput,
@@ -1068,6 +1077,40 @@ export function useAccounting(): AccountingState {
     [data]
   );
 
+  const addDocumentAttachment = useCallback(
+    (input: {
+      documentId: string;
+      fileName: string;
+      fileSize: number;
+      mimeType?: string;
+    }) => {
+      const errors = validateDocumentAttachment(data, input);
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      const attachment: DocumentAttachment = {
+        id: makeId('attachment'),
+        documentId: input.documentId,
+        fileName: input.fileName.trim(),
+        fileSize: input.fileSize,
+        mimeType: input.mimeType?.trim() || undefined,
+        createdAt: new Date().toISOString(),
+      };
+      setData((current) => ({
+        ...current,
+        attachments: [...current.attachments, attachment],
+      }));
+    },
+    [data]
+  );
+
+  const removeDocumentAttachment = useCallback((attachmentId: string) => {
+    setData((current) => ({
+      ...current,
+      attachments: current.attachments.filter(
+        (attachment) => attachment.id !== attachmentId
+      ),
+    }));
+  }, []);
+
   const duplicateDocument = useCallback(
     (documentId: string) => {
       const source = data.documents.find(
@@ -1414,6 +1457,8 @@ export function useAccounting(): AccountingState {
     removeRecurringTemplate,
     generateRecurringDocuments,
     addDocumentNote,
+    addDocumentAttachment,
+    removeDocumentAttachment,
     saveParty,
     saveItem,
     saveWarehouse,

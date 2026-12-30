@@ -1,6 +1,7 @@
 import { TT99_ACCOUNTS } from './accounts';
 import type {
   RecurringTemplate,
+  DocumentAttachment,
   DocumentNote,
   Account,
   AccountingDocument,
@@ -2681,6 +2682,37 @@ export function documentNotes(
     .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
 }
 
+export function documentAttachments(
+  data: WorkspaceData,
+  documentId: string
+): DocumentAttachment[] {
+  return data.attachments
+    .filter((attachment) => attachment.documentId === documentId)
+    .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+}
+
+export function validateDocumentAttachment(
+  data: WorkspaceData,
+  attachment: Pick<DocumentAttachment, 'documentId' | 'fileName' | 'fileSize'>
+): string[] {
+  const errors: string[] = [];
+  if (
+    !data.documents.some((document) => document.id === attachment.documentId)
+  ) {
+    errors.push('Attachments must reference an existing document.');
+  }
+  if (attachment.fileName.trim().length === 0) {
+    errors.push('Attachment file name must not be empty.');
+  }
+  if (attachment.fileName.trim().length > 255) {
+    errors.push('Attachment file name must be at most 255 characters.');
+  }
+  if (!Number.isInteger(attachment.fileSize) || attachment.fileSize < 0) {
+    errors.push('Attachment file size must be a non-negative integer.');
+  }
+  return errors;
+}
+
 export function validateDocumentNote(
   data: WorkspaceData,
   note: Pick<DocumentNote, 'documentId' | 'text'>
@@ -3497,6 +3529,7 @@ export function normalizeWorkspaceData(data: WorkspaceData): WorkspaceData {
     ? data.bankStatementLines
     : [];
   const notes = Array.isArray(data.notes) ? data.notes : [];
+  const attachments = Array.isArray(data.attachments) ? data.attachments : [];
   const recurringTemplates = Array.isArray(data.recurringTemplates)
     ? data.recurringTemplates
     : [];
@@ -3517,6 +3550,7 @@ export function normalizeWorkspaceData(data: WorkspaceData): WorkspaceData {
     warehouseStocks,
     bankStatementLines,
     notes,
+    attachments,
     recurringTemplates,
   };
 }

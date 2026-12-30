@@ -492,6 +492,7 @@ export function createSeedWorkspace(): WorkspaceData {
       },
     ],
     notes: [],
+    attachments: [],
     recurringTemplates: [
       {
         id: 'recurring-rent',

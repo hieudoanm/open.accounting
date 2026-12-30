@@ -28,6 +28,8 @@ import {
   cashFlowForecast,
   monthlyIncomeTrend,
   invoiceSettlementRows,
+  documentAttachments,
+  validateDocumentAttachment,
   documentNotes,
   advanceRecurringDate,
   dueRecurringTemplates,
@@ -642,6 +644,93 @@ describe('document notes', () => {
       data as unknown as ReturnType<typeof createSeedWorkspace>
     );
     expect(normalized.notes).toEqual([]);
+  });
+});
+
+describe('document attachments', () => {
+  it('validates attachment target, file name and size', () => {
+    const data = createSeedWorkspace();
+    const documentId = data.documents[0].id;
+    expect(
+      validateDocumentAttachment(data, {
+        documentId,
+        fileName: 'invoice.pdf',
+        fileSize: 1024,
+      })
+    ).toEqual([]);
+    expect(
+      validateDocumentAttachment(data, {
+        documentId,
+        fileName: '  ',
+        fileSize: 1,
+      }).join(' ')
+    ).toContain('empty');
+    expect(
+      validateDocumentAttachment(data, {
+        documentId: 'missing',
+        fileName: 'invoice.pdf',
+        fileSize: 1,
+      }).join(' ')
+    ).toContain('existing document');
+    expect(
+      validateDocumentAttachment(data, {
+        documentId,
+        fileName: 'invoice.pdf',
+        fileSize: -1,
+      }).join(' ')
+    ).toContain('non-negative');
+    expect(
+      validateDocumentAttachment(data, {
+        documentId,
+        fileName: 'x'.repeat(256),
+        fileSize: 1,
+      }).join(' ')
+    ).toContain('255');
+  });
+
+  it('lists attachments for a document in chronological order', () => {
+    const data = createSeedWorkspace();
+    const documentId = data.documents[0].id;
+    const attached = {
+      ...data,
+      attachments: [
+        {
+          id: 'a2',
+          documentId,
+          fileName: 'second.pdf',
+          fileSize: 200,
+          createdAt: '2026-12-02T10:00:00Z',
+        },
+        {
+          id: 'a1',
+          documentId,
+          fileName: 'first.pdf',
+          fileSize: 100,
+          createdAt: '2026-12-01T10:00:00Z',
+        },
+        {
+          id: 'a3',
+          documentId: 'other',
+          fileName: 'elsewhere.pdf',
+          fileSize: 50,
+          createdAt: '2026-12-01T10:00:00Z',
+        },
+      ],
+    };
+    const attachments = documentAttachments(attached, documentId);
+    expect(attachments.map((attachment) => attachment.id)).toEqual([
+      'a1',
+      'a2',
+    ]);
+  });
+
+  it('defaults missing attachments arrays for legacy workspaces', () => {
+    const data = createSeedWorkspace() as unknown as Record<string, unknown>;
+    delete data.attachments;
+    const normalized = normalizeWorkspaceData(
+      data as unknown as ReturnType<typeof createSeedWorkspace>
+    );
+    expect(normalized.attachments).toEqual([]);
   });
 });
 

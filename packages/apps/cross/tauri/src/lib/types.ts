@@ -172,6 +172,15 @@ export interface DocumentNote {
   createdAt: string;
 }
 
+export interface DocumentAttachment {
+  id: string;
+  documentId: string;
+  fileName: string;
+  fileSize: number;
+  mimeType?: string;
+  createdAt: string;
+}
+
 export interface WorkspaceData {
   schemaVersion: 1;
   company: CompanyProfile;
@@ -185,6 +194,7 @@ export interface WorkspaceData {
   warehouseStocks: WarehouseStock[];
   bankStatementLines: BankStatementLine[];
   notes: DocumentNote[];
+  attachments: DocumentAttachment[];
   recurringTemplates: RecurringTemplate[];
 }
 

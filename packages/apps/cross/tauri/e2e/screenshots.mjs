@@ -204,6 +204,11 @@ try {
     .locator('input[aria-label="Note text"]')
     .fill('Customer confirmed receipt by phone; copy archived.');
   await page.getByRole('button', { name: 'Add note' }).click();
+  await page.locator('input[aria-label="Attach file"]').setInputFiles({
+    name: 'anpha-wholesale-contract.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('demo contract capture payload'.repeat(200)),
+  });
   await page.waitForTimeout(300);
   await save('14-document-detail.png');
   await page.getByRole('button', { name: 'Close details' }).click();

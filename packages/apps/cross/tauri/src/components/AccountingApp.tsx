@@ -26,6 +26,7 @@ import {
   PiVault,
   PiCopy,
   PiNotePencil,
+  PiPaperclip,
   PiWarningCircle,
 } from 'react-icons/pi';
 
@@ -40,6 +41,7 @@ import {
   cashPosition,
   documentInvoiceAmounts,
   validateDocumentDuplication,
+  documentAttachments,
   documentNotes,
   effectiveInvoiceAmounts,
   effectiveInvoiceGross,
@@ -896,24 +898,45 @@ function BankReconciliationCard({
   );
 }
 
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  if (bytes >= 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${bytes} B`;
+}
+
 function DocumentDetailModal({
   data,
   document,
   onClose,
   onAddNote,
+  onAddAttachment,
+  onRemoveAttachment,
   onDuplicate,
 }: {
   data: WorkspaceData;
   document: AccountingDocument;
   onClose: () => void;
   onAddNote?: (documentId: string, text: string) => void;
+  onAddAttachment?: (input: {
+    documentId: string;
+    fileName: string;
+    fileSize: number;
+    mimeType?: string;
+  }) => void;
+  onRemoveAttachment?: (attachmentId: string) => void;
   onDuplicate?: (documentId: string) => string;
 }) {
   const [noteText, setNoteText] = useState('');
   const [noteError, setNoteError] = useState('');
+  const [attachmentError, setAttachmentError] = useState('');
   const [duplicateError, setDuplicateError] = useState('');
   const duplicable = validateDocumentDuplication(document).length === 0;
   const notes = documentNotes(data, document.id);
+  const attachments = documentAttachments(data, document.id);
   const totals = sumEntries(document.entries);
   const errors = [
     ...validateDocument(document, data.accounts),
@@ -1142,6 +1165,81 @@ function DocumentDetailModal({
                   : '—'}
               </p>
             </div>
+          </div>
+          <div className="mt-5">
+            <h3 className="flex items-center gap-2 text-sm font-black uppercase">
+              <PiPaperclip /> Attachments
+              {attachments.length > 0 ? (
+                <span className="badge badge-ghost badge-sm">
+                  {attachments.length}
+                </span>
+              ) : null}
+            </h3>
+            {attachments.length === 0 ? (
+              <p className="text-base-content/50 mt-2 text-sm">
+                No attachments yet. Only file metadata is registered here — keep
+                the original files in your own storage.
+              </p>
+            ) : (
+              <ul className="mt-2 space-y-2">
+                {attachments.map((attachment) => (
+                  <li
+                    key={attachment.id}
+                    className="bg-base-200 flex items-center justify-between gap-3 rounded-xl px-3 py-2 text-sm">
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold">
+                        {attachment.fileName}
+                      </p>
+                      <p className="text-base-content/45 font-mono text-xs">
+                        {formatFileSize(attachment.fileSize)}
+                        {attachment.mimeType ? ` · ${attachment.mimeType}` : ''}
+                        {' · '}
+                        {attachment.createdAt.slice(0, 16).replace('T', ' ')}
+                      </p>
+                    </div>
+                    {onRemoveAttachment ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        aria-label={`Remove attachment ${attachment.fileName}`}
+                        onClick={() => onRemoveAttachment(attachment.id)}>
+                        Remove
+                      </button>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {onAddAttachment ? (
+              <div className="mt-3">
+                <input
+                  type="file"
+                  className="file-input file-input-sm file-input-bordered w-full"
+                  aria-label="Attach file"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    try {
+                      onAddAttachment({
+                        documentId: document.id,
+                        fileName: file.name,
+                        fileSize: file.size,
+                        mimeType: file.type || undefined,
+                      });
+                      setAttachmentError('');
+                    } catch (cause) {
+                      setAttachmentError(
+                        cause instanceof Error ? cause.message : String(cause)
+                      );
+                    }
+                    event.target.value = '';
+                  }}
+                />
+              </div>
+            ) : null}
+            {attachmentError ? (
+              <p className="text-error mt-2 text-xs">{attachmentError}</p>
+            ) : null}
           </div>
           <div className="mt-5">
             <h3 className="flex items-center gap-2 text-sm font-black uppercase">
@@ -4638,6 +4736,8 @@ export default function AccountingApp() {
           document={selectedDocument}
           onClose={() => setSelectedDocumentId(null)}
           onAddNote={accounting.addDocumentNote}
+          onAddAttachment={accounting.addDocumentAttachment}
+          onRemoveAttachment={accounting.removeDocumentAttachment}
           onDuplicate={accounting.duplicateDocument}
         />
       ) : null}

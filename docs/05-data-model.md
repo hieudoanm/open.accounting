@@ -101,6 +101,9 @@ key is versioned for future migrations.
 - Recurring templates are configuration records, not ledger data; generated
   documents are ordinary drafts validated like any manual document, and
   template dates advance month-by-month clamped to month end
+- Attachments are metadata-only records (file name, size, MIME type) linked
+  to documents; binary content is never stored, and removal is allowed
+  because attachments are operational evidence, not annotations
 - Stock cards derive opening quantities retroactively (current register
   minus net approved movements), exact because movements only apply at
   approval; transfers net to zero in aggregate but move warehouse scopes

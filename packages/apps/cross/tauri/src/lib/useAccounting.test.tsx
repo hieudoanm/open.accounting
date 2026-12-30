@@ -1604,6 +1604,53 @@ describe('useAccounting workspace operations', () => {
     ).toThrow('existing document');
   });
 
+  it('registers and removes document attachments', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const documentId = result.current.data.documents[0].id;
+    const before = result.current.data.documents[0];
+
+    act(() => {
+      result.current.addDocumentAttachment({
+        documentId,
+        fileName: '  supplier-invoice.pdf  ',
+        fileSize: 48211,
+        mimeType: 'application/pdf',
+      });
+    });
+    const attachments = result.current.data.attachments.filter(
+      (attachment) => attachment.documentId === documentId
+    );
+    expect(attachments).toHaveLength(1);
+    expect(attachments[0].fileName).toBe('supplier-invoice.pdf');
+    expect(attachments[0].fileSize).toBe(48211);
+    expect(result.current.data.documents[0]).toEqual(before);
+
+    expect(() =>
+      result.current.addDocumentAttachment({
+        documentId,
+        fileName: '   ',
+        fileSize: 1,
+      })
+    ).toThrow('empty');
+    expect(() =>
+      result.current.addDocumentAttachment({
+        documentId: 'missing-document',
+        fileName: 'file.pdf',
+        fileSize: 1,
+      })
+    ).toThrow('existing document');
+
+    act(() => {
+      result.current.removeDocumentAttachment(attachments[0].id);
+    });
+    expect(
+      result.current.data.attachments.filter(
+        (attachment) => attachment.documentId === documentId
+      )
+    ).toHaveLength(0);
+  });
+
   it('generates due recurring documents as drafts and advances dates', async () => {
     const { result } = renderHook(() => useAccounting());
     await waitFor(() => expect(result.current.hydrated).toBe(true));

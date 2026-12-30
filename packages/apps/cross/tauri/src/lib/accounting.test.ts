@@ -23,6 +23,7 @@ import {
   inventoryValue,
   invoiceAgingBucket,
   invoiceCorrectionGrossAmount,
+  inventoryValuationReport,
   cashFlowForecast,
   monthlyIncomeTrend,
   invoiceSettlementRows,
@@ -815,6 +816,37 @@ describe('cash flow forecast', () => {
     expect(withJournalForecast[0].expectedOutflow).toBe(
       plain[0].expectedOutflow
     );
+  });
+});
+
+describe('inventory valuation report', () => {
+  it('values per-warehouse quantities at item weighted-average cost', () => {
+    const data = createSeedWorkspace();
+    const report = inventoryValuationReport(data);
+    expect(report.rows).toHaveLength(data.items.length);
+    for (const row of report.rows) {
+      const expectedQuantity = row.quantities.reduce(
+        (total, entry) => total + entry.onHand,
+        0
+      );
+      expect(row.totalQuantity).toBe(expectedQuantity);
+      expect(row.totalQuantity).toBe(row.item.onHand);
+      expect(row.totalValue).toBe(row.totalQuantity * row.unitCost);
+    }
+    expect(report.warehouseTotals).toHaveLength(data.warehouses.length);
+    const warehouseSum = report.warehouseTotals.reduce(
+      (total, entry) => total + entry.value,
+      0
+    );
+    expect(warehouseSum).toBe(report.totalValue);
+    expect(report.totalValue).toBe(inventoryValue(data));
+  });
+
+  it('matches the inventory ledger position in the seed', () => {
+    const data = createSeedWorkspace();
+    const report = inventoryValuationReport(data);
+    const ledger = accountLedgerPosition(data, '156');
+    expect(report.totalValue).toBe(ledger.balance);
   });
 });
 

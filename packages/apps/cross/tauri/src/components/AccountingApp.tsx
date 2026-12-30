@@ -49,6 +49,7 @@ import {
   monthlyIncomeTrend,
   incomeClosingAmounts,
   incomeStatement,
+  inventoryValuationReport,
   inventoryValue,
   invoiceSettlementRows,
   isInvoiceCorrectionDocument,
@@ -2286,6 +2287,93 @@ function InvoiceAdjustmentModal({
   );
 }
 
+function InventoryValuationCard({ data }: { data: WorkspaceData }) {
+  const report = inventoryValuationReport(data);
+  const ledgerPosition = accountLedgerPosition(data, '156');
+  const reconciled = report.totalValue === ledgerPosition.balance;
+  if (report.rows.length === 0) return null;
+  return (
+    <Card>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black">Inventory valuation</h2>
+          <p className="text-base-content/50 mt-1 text-sm">
+            Warehouse quantities valued at item weighted-average cost,
+            reconciled against the 156 inventory ledger account.
+          </p>
+        </div>
+        <span
+          className={`badge ${reconciled ? 'badge-success' : 'badge-error'}`}>
+          {reconciled
+            ? 'reconciled with ledger'
+            : `ledger ${formatVnd(ledgerPosition.balance)}`}
+        </span>
+      </div>
+      <div className="mt-4 overflow-x-auto">
+        <table className="table-sm table whitespace-nowrap">
+          <thead>
+            <tr>
+              <th>SKU</th>
+              {data.warehouses.map((warehouse) => (
+                <th key={warehouse.id} className="text-right">
+                  {warehouse.code}
+                </th>
+              ))}
+              <th className="text-right">Quantity</th>
+              <th className="text-right">Unit cost</th>
+              <th className="text-right">Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            {report.rows.map((row) => (
+              <tr key={row.item.sku}>
+                <td>
+                  <span className="font-mono font-bold">{row.item.sku}</span>{' '}
+                  <span className="text-base-content/50 text-xs">
+                    {row.item.name}
+                  </span>
+                </td>
+                {row.quantities.map((entry) => (
+                  <td key={entry.warehouseId} className="text-right font-mono">
+                    {entry.onHand > 0 ? entry.onHand : '—'}
+                  </td>
+                ))}
+                <td className="text-right font-mono font-bold">
+                  {row.totalQuantity}
+                </td>
+                <td className="text-right font-mono">
+                  {formatVnd(row.unitCost)}
+                </td>
+                <td className="text-right font-mono">
+                  {formatVnd(row.totalValue)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <td className="font-bold">Warehouse totals</td>
+              {report.warehouseTotals.map((entry) => (
+                <td
+                  key={entry.warehouseId}
+                  className="text-right font-mono text-xs">
+                  {formatVnd(entry.value)}
+                </td>
+              ))}
+              <td colSpan={2} className="text-right font-bold">
+                Total value
+              </td>
+              <td className="text-right font-mono font-bold">
+                {formatVnd(report.totalValue)}
+              </td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </Card>
+  );
+}
+
 function MonthlyTrendCard({ data }: { data: WorkspaceData }) {
   const trend = monthlyIncomeTrend(data, 6);
   const maximum = Math.max(
@@ -3987,6 +4075,9 @@ export default function AccountingApp() {
         </Card>
         <div className="mt-4">
           <ReorderSuggestionsCard data={data} />
+        </div>
+        <div className="mt-4">
+          <InventoryValuationCard data={data} />
         </div>
         <h2 className="mt-6 mb-3 text-lg font-black">
           Inventory movement documents

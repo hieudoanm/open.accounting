@@ -115,6 +115,9 @@
 - Cash-flow forecasting: heuristic monthly projections settling open
   invoices inside their aging-bucket windows and repeating recurring
   templates, with shortfall warnings
+- Inventory valuation reporting: item-by-warehouse matrices valued at
+  weighted-average cost with warehouse totals, reconciled against the 156
+  inventory ledger account
 
 ## Next
 

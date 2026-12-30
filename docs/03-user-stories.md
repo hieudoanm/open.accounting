@@ -76,6 +76,12 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant valuing inventory
+
+> As an accountant, I want inventory valued per warehouse at weighted-average
+> cost with a reconciliation badge against the inventory ledger account, so
+> the stock report and the balance sheet can never silently disagree.
+
 ## Owner planning cash
 
 > As a business owner, I want a forward cash projection built from open

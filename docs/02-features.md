@@ -69,6 +69,7 @@ Implemented local-first slices:
 - trailing monthly revenue/expense trend analytics on the dashboard
 - document duplication cloning operational records into fresh drafts
 - heuristic cash-flow forecasting from open invoices and recurring templates
+- warehouse-level inventory valuation reconciled against the inventory ledger
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

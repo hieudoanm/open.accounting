@@ -510,6 +510,57 @@ export function netBookValue(
   return Math.max(asset.cost - accumulatedDepreciation(asset), 0);
 }
 
+export interface InventoryValuationRow {
+  item: Item;
+  quantities: Array<{ warehouseId: string; onHand: number }>;
+  totalQuantity: number;
+  unitCost: number;
+  totalValue: number;
+}
+
+export interface InventoryValuationReport {
+  rows: InventoryValuationRow[];
+  warehouseTotals: Array<{ warehouseId: string; value: number }>;
+  totalValue: number;
+}
+
+export function inventoryValuationReport(
+  data: WorkspaceData
+): InventoryValuationReport {
+  const rows: InventoryValuationRow[] = data.items.map((item) => {
+    const quantities = data.warehouses.map((warehouse) => ({
+      warehouseId: warehouse.id,
+      onHand: warehouseStockQuantity(data, item.sku, warehouse.id),
+    }));
+    const totalQuantity = quantities.reduce(
+      (total, entry) => total + entry.onHand,
+      0
+    );
+    return {
+      item,
+      quantities,
+      totalQuantity,
+      unitCost: item.unitCost,
+      totalValue: totalQuantity * item.unitCost + 0,
+    };
+  });
+  const warehouseTotals = data.warehouses.map((warehouse) => ({
+    warehouseId: warehouse.id,
+    value:
+      rows.reduce((total, row) => {
+        const entry = row.quantities.find(
+          (candidate) => candidate.warehouseId === warehouse.id
+        );
+        return total + (entry?.onHand ?? 0) * row.unitCost;
+      }, 0) + 0,
+  }));
+  return {
+    rows,
+    warehouseTotals,
+    totalValue: rows.reduce((total, row) => total + row.totalValue, 0) + 0,
+  };
+}
+
 export function warehouseStockQuantity(
   data: WorkspaceData,
   itemSku: string,

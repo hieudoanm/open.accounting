@@ -11,6 +11,7 @@ import {
   PiChartLineUp,
   PiCheckCircle,
   PiClipboardText,
+  PiClockCounterClockwise,
   PiDatabase,
   PiDownloadSimple,
   PiEye,
@@ -42,6 +43,7 @@ import {
   cashPosition,
   documentInvoiceAmounts,
   validateDocumentDuplication,
+  auditTrail,
   amountInWords,
   searchDocuments,
   documentAttachments,
@@ -110,6 +112,7 @@ type ModuleId =
   | 'assets'
   | 'approvals'
   | 'reports'
+  | 'audit'
   | 'assistant'
   | 'masterData'
   | 'settings';
@@ -125,6 +128,7 @@ const MODULES: Array<{ id: ModuleId; label: string; icon: typeof PiGauge }> = [
   { id: 'assets', label: 'Fixed assets', icon: PiBookOpenText },
   { id: 'approvals', label: 'Approvals', icon: PiCheckCircle },
   { id: 'reports', label: 'Reports', icon: PiFiles },
+  { id: 'audit', label: 'Audit trail', icon: PiClockCounterClockwise },
   { id: 'assistant', label: 'AI review', icon: PiRobot },
   { id: 'masterData', label: 'Master data', icon: PiDatabase },
   { id: 'settings', label: 'Settings', icon: PiArrowCounterClockwise },
@@ -4595,7 +4599,70 @@ export default function AccountingApp() {
         onQueueClosing={queueIncomeClosing}
       />
     );
-  else if (activeModule === 'invoices') {
+  else if (activeModule === 'audit') {
+    const events = auditTrail(data);
+    content = (
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-black">Audit trail</h2>
+            <p className="text-base-content/50 mt-1 text-sm">
+              Chronological operational history derived from document, note and
+              attachment timestamps — newest first. The trail is derived, never
+              stored: the ledger itself is the source of truth.
+            </p>
+          </div>
+          <span className="badge badge-outline">{events.length} events</span>
+        </div>
+        {events.length === 0 ? (
+          <div className="mt-4">
+            <EmptyState
+              title="No activity yet"
+              body="Create documents, notes or attachments and the operational history appears here."
+            />
+          </div>
+        ) : (
+          <ul className="mt-4 space-y-2">
+            {events.map((event) => (
+              <li key={event.id}>
+                <button
+                  type="button"
+                  className="hover:bg-base-200 flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left"
+                  onClick={() => setSelectedDocumentId(event.documentId)}>
+                  <span
+                    className={`badge badge-sm ${
+                      event.kind === 'documentApproved'
+                        ? 'badge-success'
+                        : event.kind === 'documentCreated'
+                          ? 'badge-neutral'
+                          : 'badge-outline'
+                    }`}>
+                    {event.kind === 'documentApproved'
+                      ? 'approved'
+                      : event.kind === 'documentCreated'
+                        ? 'created'
+                        : event.kind === 'noteAdded'
+                          ? 'note'
+                          : 'attachment'}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">
+                      {event.summary}
+                    </span>
+                    <span className="text-base-content/50 font-mono text-xs">
+                      {DOCUMENT_TYPE_LABELS[event.documentType]} ·{' '}
+                      {event.at.slice(0, 16).replace('T', ' ')}
+                    </span>
+                  </span>
+                  <PiEye className="text-base-content/40 shrink-0" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    );
+  } else if (activeModule === 'invoices') {
     content = (
       <Card>
         {data.invoices.length === 0 ? (

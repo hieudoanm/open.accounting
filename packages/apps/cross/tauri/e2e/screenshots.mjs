@@ -145,6 +145,9 @@ try {
     await save(file);
   }
 
+  await openModule('Audit trail');
+  await save('37-audit-trail.png');
+
   await openModule('Reports');
   await page
     .getByRole('row', { name: /Bank deposits/ })

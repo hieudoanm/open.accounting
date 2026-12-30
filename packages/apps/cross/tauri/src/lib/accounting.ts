@@ -21,6 +21,7 @@ import type {
   WarehouseStock,
   WorkspaceData,
 } from './types';
+import { DOCUMENT_TYPE_LABELS } from './types';
 
 export interface TrialBalanceRow {
   account: Account;
@@ -2813,6 +2814,86 @@ export function searchDocuments(
     )
     .slice(0, limit)
     .map((entry) => entry.document);
+}
+
+export interface AuditTrailEvent {
+  id: string;
+  at: string;
+  kind:
+    'documentCreated' | 'documentApproved' | 'noteAdded' | 'attachmentAdded';
+  documentId: string;
+  documentNumber: string;
+  documentType: DocumentType;
+  summary: string;
+}
+
+/**
+ * Chronological operational history derived from document, note and
+ * attachment timestamps. Derived, never stored — the ledger itself is the
+ * source of truth.
+ */
+export function auditTrail(
+  data: WorkspaceData,
+  limit = 100
+): AuditTrailEvent[] {
+  const events: AuditTrailEvent[] = [];
+  for (const document of data.documents) {
+    events.push({
+      id: `created-${document.id}`,
+      at: document.createdAt,
+      kind: 'documentCreated',
+      documentId: document.id,
+      documentNumber: document.number,
+      documentType: document.type,
+      summary: `${document.number} created as ${DOCUMENT_TYPE_LABELS[document.type].toLowerCase()}`,
+    });
+    if (document.approvedAt) {
+      events.push({
+        id: `approved-${document.id}`,
+        at: document.approvedAt,
+        kind: 'documentApproved',
+        documentId: document.id,
+        documentNumber: document.number,
+        documentType: document.type,
+        summary: `${document.number} approved and posted`,
+      });
+    }
+  }
+  const documentsById = new Map(
+    data.documents.map((document) => [document.id, document])
+  );
+  for (const note of data.notes) {
+    const document = documentsById.get(note.documentId);
+    if (!document) continue;
+    events.push({
+      id: `note-${note.id}`,
+      at: note.createdAt,
+      kind: 'noteAdded',
+      documentId: document.id,
+      documentNumber: document.number,
+      documentType: document.type,
+      summary: `Note added to ${document.number}: ${note.text.slice(0, 80)}${note.text.length > 80 ? '…' : ''}`,
+    });
+  }
+  for (const attachment of data.attachments) {
+    const document = documentsById.get(attachment.documentId);
+    if (!document) continue;
+    events.push({
+      id: `attachment-${attachment.id}`,
+      at: attachment.createdAt,
+      kind: 'attachmentAdded',
+      documentId: document.id,
+      documentNumber: document.number,
+      documentType: document.type,
+      summary: `${attachment.fileName} attached to ${document.number}`,
+    });
+  }
+  return events
+    .sort(
+      (left, right) =>
+        right.at.localeCompare(left.at) || right.id.localeCompare(left.id)
+    )
+    .slice(0, limit);
 }
 
 export function documentAttachments(

@@ -136,6 +136,8 @@
 - Invoice payment terms: configurable terms in days deriving invoice due
   dates, overdue detection in settlement aging and due-date-aware cash-flow
   forecast placement
+- Audit trail: chronological operational history derived from document,
+  note and attachment timestamps with document drill-down
 
 ## Next
 

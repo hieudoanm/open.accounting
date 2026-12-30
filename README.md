@@ -163,6 +163,14 @@ The repository is a pnpm/Turborepo monorepo.
       <img src="packages/apps/cross/tauri/screenshots/desktop/19-error-state.png" alt="Recoverable error state" />
     </td>
   </tr>
+  <tr>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/37-audit-trail.png" alt="Audit trail with chronological operational history" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/00-loading-skeleton.png" alt="Loading skeleton while the workspace hydrates" />
+    </td>
+  </tr>
 </table>
 
 ### Landing site

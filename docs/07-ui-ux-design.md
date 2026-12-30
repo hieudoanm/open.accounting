@@ -42,6 +42,9 @@ Desktop-first workspace layout inside the Tauri shell.
   outstanding payable balance, pending-payment state and a queueing action
 - Invoice settlement tables expose due dates with overdue badges, and invoice
   document forms capture payment terms in days next to the VAT rate
+- The audit-trail module renders a derived chronological event feed — creation,
+  approval, note and attachment events with kind badges — drilling into
+  document detail
 - The approvals module exposes bulk selection with batch approval, sequential
   validation semantics and per-document failure reporting alongside the
   per-row approve/return actions

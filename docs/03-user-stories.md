@@ -76,6 +76,13 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Auditor reviewing operational history
+
+> As an auditor, I want a chronological trail of everything that happened in
+> the workspace — documents created and approved, notes, attachments — with
+> drill-down into each document, so I can retrace the period's operations
+> without interviewing the accountant.
+
 ## Accountant chasing overdue invoices
 
 > As an accountant, I want invoices to carry payment terms so due dates and

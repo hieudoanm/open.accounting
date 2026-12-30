@@ -5,6 +5,7 @@ import {
   searchDocuments,
   invoiceDueDate,
   validatePaymentTerms,
+  auditTrail,
   amountInWords,
   applyInventoryMovement,
   approvedDocuments,
@@ -3310,5 +3311,73 @@ describe('payment terms and due dates', () => {
     const early = invoiceSettlementRows(data, new Date('2026-12-01T00:00:00Z'));
     const earlyReceivable = early.find((row) => row.invoice.id === 'inv-out-1');
     expect(earlyReceivable?.overdue ?? false).toBe(false);
+  });
+});
+
+describe('audit trail', () => {
+  it('derives creation and approval events newest-first', () => {
+    const data = createSeedWorkspace();
+    const trail = auditTrail(data);
+    expect(trail.length).toBeGreaterThan(0);
+    for (let index = 1; index < trail.length; index += 1) {
+      expect(trail[index - 1].at >= trail[index].at).toBe(true);
+    }
+    const approved = data.documents.find(
+      (document) => document.status === 'approved' && document.approvedAt
+    );
+    expect(approved).toBeDefined();
+    const kinds = trail
+      .filter((event) => event.documentId === approved!.id)
+      .map((event) => event.kind);
+    expect(kinds).toContain('documentCreated');
+    expect(kinds).toContain('documentApproved');
+  });
+
+  it('interleaves note and attachment events and respects the limit', () => {
+    const data = createSeedWorkspace();
+    const document = data.documents[0];
+    const enriched = {
+      ...data,
+      notes: [
+        {
+          id: 'n1',
+          documentId: document.id,
+          text: 'verified',
+          createdAt: '2999-01-01T00:00:00Z',
+        },
+      ],
+      attachments: [
+        {
+          id: 'a1',
+          documentId: document.id,
+          fileName: 'scan.pdf',
+          fileSize: 10,
+          createdAt: '2999-01-02T00:00:00Z',
+        },
+      ],
+    };
+    const trail = auditTrail(enriched);
+    expect(trail[0].kind).toBe('attachmentAdded');
+    expect(trail[1].kind).toBe('noteAdded');
+    expect(trail[0].summary).toContain('scan.pdf');
+    expect(auditTrail(enriched, 3)).toHaveLength(3);
+  });
+
+  it('skips orphan notes and attachments without failing', () => {
+    const data = createSeedWorkspace();
+    const orphaned = {
+      ...data,
+      notes: [
+        {
+          id: 'orphan',
+          documentId: 'missing',
+          text: 'nowhere',
+          createdAt: '2026-12-01T00:00:00Z',
+        },
+      ],
+    };
+    expect(
+      auditTrail(orphaned).every((event) => event.documentId !== 'missing')
+    ).toBe(true);
   });
 });

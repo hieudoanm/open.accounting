@@ -42,6 +42,14 @@ The repository is a pnpm/Turborepo monorepo.
   </tr>
   <tr>
     <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/15-new-document.png" alt="New accounting document form" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/16-new-sales-invoice.png" alt="New sales invoice document form" />
+    </td>
+  </tr>
+  <tr>
+    <td>
       <img src="packages/apps/cross/tauri/screenshots/desktop/18-new-inventory-transfer.png" alt="Warehouse transfer document form" />
     </td>
     <td>

@@ -42,6 +42,10 @@ app-data persistence with browser migration/fallback, and JSON import/export.
 | ---------------------------------------------- | -------------------------------------------------------------- | -------------------------------------------------- |
 | ![Reports](screenshots/desktop/11-reports.png) | ![Document detail](screenshots/desktop/14-document-detail.png) | ![AI review](screenshots/desktop/12-ai-review.png) |
 
+| New document form                                        | Sales invoice form                                                  | Inventory adjustment form                                                    |
+| -------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| ![New document](screenshots/desktop/15-new-document.png) | ![Sales invoice form](screenshots/desktop/16-new-sales-invoice.png) | ![Inventory adjustment](screenshots/desktop/17-new-inventory-adjustment.png) |
+
 | Stock-aware e-invoice adjustment form                                             | Correction document detail                                                           |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
 | ![E-invoice adjustment form](screenshots/desktop/21-einvoice-adjustment-form.png) | ![Correction document detail](screenshots/desktop/22-einvoice-adjustment-detail.png) |

@@ -100,7 +100,8 @@
 > As an accountant, I want to register which files support each document —
 > contracts, scanned invoices, bank advice — so the ledger stays audit-ready,
 > while the files themselves remain in my own storage since the app is
-> local-first.
+> local-first; integrity digests let me prove a file is unchanged since it
+> was attached.
 
 ## Warehouse keeper tracing movements
 

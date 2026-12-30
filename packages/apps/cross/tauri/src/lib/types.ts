@@ -178,6 +178,7 @@ export interface DocumentAttachment {
   fileName: string;
   fileSize: number;
   mimeType?: string;
+  sha256?: string;
   createdAt: string;
 }
 

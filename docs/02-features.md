@@ -71,7 +71,7 @@ Implemented local-first slices:
 - heuristic cash-flow forecasting from open invoices and recurring templates
 - warehouse-level inventory valuation reconciled against the inventory ledger
 - per-item stock cards with movement history and derived opening quantities
-- document attachment metadata registry linked to documents in any status
+- document attachment metadata registry with SHA-256 integrity verification
 - printable vouchers with amount-in-words totals and signature blocks
 - global ranked document search from the application header
 - bulk approval with sequential validation and per-document failure reporting

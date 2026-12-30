@@ -105,9 +105,10 @@ key is versioned for future migrations.
   liquidity, inventory and settlement validations observe earlier approvals
   in the same batch; failures are reported per document without blocking
   valid approvals
-- Attachments are metadata-only records (file name, size, MIME type) linked
-  to documents; binary content is never stored, and removal is allowed
-  because attachments are operational evidence, not annotations
+- Attachments are metadata-only records (file name, size, MIME type,
+  optional SHA-256 digest) linked to documents; binary content is never
+  stored, and removal is allowed because attachments are operational
+  evidence, not annotations; digests enable later integrity verification
 - Stock cards derive opening quantities retroactively (current register
   minus net approved movements), exact because movements only apply at
   approval; transfers net to zero in aggregate but move warehouse scopes

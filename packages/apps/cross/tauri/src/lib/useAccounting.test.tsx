@@ -1624,6 +1624,20 @@ describe('useAccounting workspace operations', () => {
     expect(attachments).toHaveLength(1);
     expect(attachments[0].fileName).toBe('supplier-invoice.pdf');
     expect(attachments[0].fileSize).toBe(48211);
+
+    act(() => {
+      result.current.addDocumentAttachment({
+        documentId,
+        fileName: 'signed-scan.png',
+        fileSize: 904,
+        mimeType: 'image/png',
+        sha256: 'ab12cd34',
+      });
+    });
+    const hashed = result.current.data.attachments.find(
+      (attachment) => attachment.fileName === 'signed-scan.png'
+    );
+    expect(hashed?.sha256).toBe('ab12cd34');
     expect(result.current.data.documents[0]).toEqual(before);
 
     expect(() =>
@@ -1644,11 +1658,11 @@ describe('useAccounting workspace operations', () => {
     act(() => {
       result.current.removeDocumentAttachment(attachments[0].id);
     });
-    expect(
-      result.current.data.attachments.filter(
-        (attachment) => attachment.documentId === documentId
-      )
-    ).toHaveLength(0);
+    const remaining = result.current.data.attachments.filter(
+      (attachment) => attachment.documentId === documentId
+    );
+    expect(remaining).toHaveLength(1);
+    expect(remaining[0].fileName).toBe('signed-scan.png');
   });
 
   it('bulk-approves valid documents and reports per-document failures', async () => {

@@ -122,8 +122,8 @@
   retroactively derived opening quantities, warehouse scoping and document
   drill-down
 - Document attachment metadata: file references registered against documents
-  in any status, with removal support, while binary content stays in the
-  user's own storage
+  in any status, with removal support, SHA-256 integrity digests and
+  re-verification, while binary content stays in the user's own storage
 - Printable vouchers: paper-style voucher previews with company header,
   bordered entry tables, amount-in-words totals, signature blocks and print
   output

@@ -155,6 +155,7 @@ export interface AccountingState {
     fileName: string;
     fileSize: number;
     mimeType?: string;
+    sha256?: string;
   }) => void;
   removeDocumentAttachment: (attachmentId: string) => void;
   duplicateDocument: (documentId: string) => string;
@@ -1124,6 +1125,7 @@ export function useAccounting(): AccountingState {
       fileName: string;
       fileSize: number;
       mimeType?: string;
+      sha256?: string;
     }) => {
       const errors = validateDocumentAttachment(data, input);
       if (errors.length > 0) throw new Error(errors.join(' '));
@@ -1133,6 +1135,7 @@ export function useAccounting(): AccountingState {
         fileName: input.fileName.trim(),
         fileSize: input.fileSize,
         mimeType: input.mimeType?.trim() || undefined,
+        sha256: input.sha256 || undefined,
         createdAt: new Date().toISOString(),
       };
       setData((current) => ({

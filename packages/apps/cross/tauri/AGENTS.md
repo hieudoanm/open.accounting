@@ -53,7 +53,7 @@ Implemented first slice:
 - heuristic cash-flow forecasting in the cash module
 - warehouse-level inventory valuation reconciled against the 156 ledger
 - per-item stock cards with retroactively derived opening quantities
-- document attachment metadata registry linked from document detail views
+- document attachment metadata registry with SHA-256 integrity verification
 - printable voucher previews with amount-in-words totals and print CSS
 - global ranked document search from the application header
 - bulk approval queue threading sequential validation across batches

@@ -1287,6 +1287,21 @@ function VoucherPreview({
   );
 }
 
+async function hashFileSha256(file: File): Promise<string | undefined> {
+  try {
+    if (!globalThis.crypto?.subtle) return undefined;
+    const digest = await globalThis.crypto.subtle.digest(
+      'SHA-256',
+      await file.arrayBuffer()
+    );
+    return Array.from(new Uint8Array(digest))
+      .map((byte) => byte.toString(16).padStart(2, '0'))
+      .join('');
+  } catch {
+    return undefined;
+  }
+}
+
 function formatFileSize(bytes: number): string {
   if (bytes >= 1024 * 1024) {
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
@@ -1315,6 +1330,7 @@ function DocumentDetailModal({
     fileName: string;
     fileSize: number;
     mimeType?: string;
+    sha256?: string;
   }) => void;
   onRemoveAttachment?: (attachmentId: string) => void;
   onDuplicate?: (documentId: string) => string;
@@ -1323,6 +1339,9 @@ function DocumentDetailModal({
   const [noteError, setNoteError] = useState('');
   const [attachmentError, setAttachmentError] = useState('');
   const [voucherOpen, setVoucherOpen] = useState(false);
+  const [verifications, setVerifications] = useState<
+    Record<string, 'match' | 'mismatch' | 'checking'>
+  >({});
   const [duplicateError, setDuplicateError] = useState('');
   const duplicable = validateDocumentDuplication(document).length === 0;
   const notes = documentNotes(data, document.id);
@@ -1603,16 +1622,68 @@ function DocumentDetailModal({
                         {' · '}
                         {attachment.createdAt.slice(0, 16).replace('T', ' ')}
                       </p>
+                      {attachment.sha256 ? (
+                        <p
+                          className="text-base-content/45 truncate font-mono text-xs"
+                          title={attachment.sha256}>
+                          sha256 {attachment.sha256.slice(0, 16)}…
+                        </p>
+                      ) : null}
                     </div>
-                    {onRemoveAttachment ? (
-                      <button
-                        type="button"
-                        className="btn btn-ghost btn-xs"
-                        aria-label={`Remove attachment ${attachment.fileName}`}
-                        onClick={() => onRemoveAttachment(attachment.id)}>
-                        Remove
-                      </button>
-                    ) : null}
+                    <div className="flex items-center gap-1">
+                      {attachment.sha256 ? (
+                        <label
+                          className={`btn btn-ghost btn-xs ${
+                            verifications[attachment.id] === 'match'
+                              ? 'text-success'
+                              : verifications[attachment.id] === 'mismatch'
+                                ? 'text-error'
+                                : ''
+                          }`}
+                          aria-label={`Verify attachment ${attachment.fileName}`}>
+                          {verifications[attachment.id] === 'match'
+                            ? 'Integrity verified'
+                            : verifications[attachment.id] === 'mismatch'
+                              ? 'Hash mismatch'
+                              : verifications[attachment.id] === 'checking'
+                                ? 'Checking…'
+                                : 'Verify'}
+                          <input
+                            type="file"
+                            className="hidden"
+                            onChange={(event) => {
+                              const file = event.target.files?.[0];
+                              if (!file) return;
+                              setVerifications((current) => ({
+                                ...current,
+                                [attachment.id]: 'checking',
+                              }));
+                              void (async () => {
+                                const digest = await hashFileSha256(file);
+                                setVerifications((current) => ({
+                                  ...current,
+                                  [attachment.id]:
+                                    digest !== undefined &&
+                                    digest === attachment.sha256
+                                      ? 'match'
+                                      : 'mismatch',
+                                }));
+                              })();
+                              event.target.value = '';
+                            }}
+                          />
+                        </label>
+                      ) : null}
+                      {onRemoveAttachment ? (
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs"
+                          aria-label={`Remove attachment ${attachment.fileName}`}
+                          onClick={() => onRemoveAttachment(attachment.id)}>
+                          Remove
+                        </button>
+                      ) : null}
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -1626,19 +1697,23 @@ function DocumentDetailModal({
                   onChange={(event) => {
                     const file = event.target.files?.[0];
                     if (!file) return;
-                    try {
-                      onAddAttachment({
-                        documentId: document.id,
-                        fileName: file.name,
-                        fileSize: file.size,
-                        mimeType: file.type || undefined,
-                      });
-                      setAttachmentError('');
-                    } catch (cause) {
-                      setAttachmentError(
-                        cause instanceof Error ? cause.message : String(cause)
-                      );
-                    }
+                    void (async () => {
+                      try {
+                        const sha256 = await hashFileSha256(file);
+                        onAddAttachment({
+                          documentId: document.id,
+                          fileName: file.name,
+                          fileSize: file.size,
+                          mimeType: file.type || undefined,
+                          sha256,
+                        });
+                        setAttachmentError('');
+                      } catch (cause) {
+                        setAttachmentError(
+                          cause instanceof Error ? cause.message : String(cause)
+                        );
+                      }
+                    })();
                     event.target.value = '';
                   }}
                 />

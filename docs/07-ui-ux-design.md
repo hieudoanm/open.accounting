@@ -11,6 +11,12 @@ Desktop-first workspace layout inside the Tauri shell.
   cash-flow summary surfaces
 - Receipt/payment entry can allocate cash movements to open approved invoices
   and pre-fills the appropriate receivable/payable control accounts
+- Reports expose trial-balance rows as drill-down targets opening a per-account
+  general ledger with running balances; ledger rows open the source document
+  detail
+- Tax exposes a period-end VAT settlement card with ledger balances, settleable
+  amount, current-period document state and a queueing action that hands the
+  settlement to the approval queue
 - Fixed assets expose accumulated and net-book values plus a monthly action that
   queues depreciation journals for approval; a validated creation form registers
   new assets, and a two-click disposal action drafts the write-off journal and

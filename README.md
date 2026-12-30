@@ -82,6 +82,14 @@ The repository is a pnpm/Turborepo monorepo.
   </tr>
   <tr>
     <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/08-tax.png" alt="Tax module with period-end VAT settlement" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/26-general-ledger.png" alt="General ledger drill-down from the trial balance" />
+    </td>
+  </tr>
+  <tr>
+    <td>
       <img src="packages/apps/cross/tauri/screenshots/desktop/13-settings.png" alt="Settings showing native persistence backend state" />
     </td>
     <td>

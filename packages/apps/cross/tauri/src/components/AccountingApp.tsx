@@ -38,6 +38,7 @@ import {
   effectiveInvoiceAmounts,
   effectiveInvoiceGross,
   formatVnd,
+  generalLedger,
   incomeStatement,
   inventoryValue,
   invoiceSettlementRows,
@@ -50,6 +51,7 @@ import {
   sumEntries,
   taxSummary,
   trialBalance,
+  vatSettlementAmounts,
   trialBalanceTotals,
   validateDocument,
   validateInvoiceCorrection,
@@ -119,6 +121,7 @@ const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   invoiceAdjustment: 'E-invoice adjustment',
   invoiceCancellation: 'E-invoice cancellation',
   assetDisposal: 'Asset disposal',
+  vatSettlement: 'VAT settlement',
   journal: 'Manual journal',
 };
 
@@ -1160,6 +1163,7 @@ function NewDocumentModal({
     invoiceAdjustment: ['642', '331'],
     invoiceCancellation: ['642', '331'],
     assetDisposal: ['214', '211'],
+    vatSettlement: ['3331', '33311'],
     journal: ['642', '112'],
   };
   const [debitAccount, setDebitAccount] = useState(defaults.receipt[0]);
@@ -2248,10 +2252,111 @@ function CashFlowReportCard({ data }: { data: WorkspaceData }) {
   );
 }
 
-function Reports({ data }: { data: WorkspaceData }) {
+function VatSettlementCard({
+  data,
+  onQueue,
+}: {
+  data: WorkspaceData;
+  onQueue: () => void;
+}) {
+  const amounts = vatSettlementAmounts(data);
+  const currentPeriod = new Date().toISOString().slice(0, 7);
+  const periodDocument = data.documents.find(
+    (document) =>
+      document.type === 'vatSettlement' &&
+      document.status !== 'cancelled' &&
+      document.date.slice(0, 7) === currentPeriod
+  );
+  const queued =
+    periodDocument?.status === 'draft' ||
+    periodDocument?.status === 'pendingApproval';
+  return (
+    <Card className="mt-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-black">Period-end VAT settlement</h2>
+          <p className="text-base-content/50 mt-1 text-sm">
+            Offset deductible input VAT (33311) against output VAT payable
+            (3331) once per month. Approval posts the write-down into the
+            ledger; any remaining input VAT stays deductible.
+          </p>
+        </div>
+        <span className="badge badge-outline font-mono">
+          period {currentPeriod}
+        </span>
+      </div>
+      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        {[
+          ['Input VAT balance (33311)', amounts.inputVatBalance],
+          ['Output VAT balance (3331)', amounts.outputVatBalance],
+          ['Settleable this period', amounts.settleableAmount],
+        ].map(([label, value]) => (
+          <div key={label} className="bg-base-200/60 rounded-lg p-3">
+            <div className="text-base-content/55 text-xs font-bold">
+              {label}
+            </div>
+            <div className="mt-1 font-mono text-sm font-black">
+              {formatVnd(Number(value))}
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        {periodDocument ? (
+          <>
+            <span
+              className={cx(
+                'badge',
+                periodDocument.status === 'approved'
+                  ? 'badge-success'
+                  : 'badge-warning'
+              )}>
+              {periodDocument.number} {periodDocument.status}
+            </span>
+            {queued ? (
+              <span className="text-base-content/55 text-sm">
+                Review and approve the settlement in the approval queue.
+              </span>
+            ) : null}
+          </>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-neutral btn-sm"
+            disabled={amounts.settleableAmount <= 0}
+            onClick={onQueue}>
+            <PiFilePlus /> Queue VAT settlement
+          </button>
+        )}
+        {!periodDocument && amounts.settleableAmount <= 0 ? (
+          <span className="text-base-content/50 text-sm">
+            Nothing to settle: both ledger balances must be positive.
+          </span>
+        ) : null}
+      </div>
+    </Card>
+  );
+}
+
+function Reports({
+  data,
+  onViewDocument,
+}: {
+  data: WorkspaceData;
+  onViewDocument: (documentId: string) => void;
+}) {
   const rows = trialBalance(data);
   const totals = trialBalanceTotals(rows);
   const income = incomeStatement(data);
+  const [ledgerAccountCode, setLedgerAccountCode] = useState<string | null>(
+    null
+  );
+  const ledgerAccount = ledgerAccountCode
+    ? data.accounts.find((account) => account.code === ledgerAccountCode)
+    : undefined;
+  const ledgerRows = ledgerAccountCode
+    ? generalLedger(data, ledgerAccountCode)
+    : [];
   return (
     <>
       <div className="grid gap-4 xl:grid-cols-[1.35fr_0.65fr]">
@@ -2270,7 +2375,17 @@ function Reports({ data }: { data: WorkspaceData }) {
               </thead>
               <tbody>
                 {rows.map((row) => (
-                  <tr key={row.account.code}>
+                  <tr
+                    key={row.account.code}
+                    className={cx(
+                      'hover cursor-pointer',
+                      ledgerAccountCode === row.account.code && 'bg-base-200'
+                    )}
+                    onClick={() =>
+                      setLedgerAccountCode((current) =>
+                        current === row.account.code ? null : row.account.code
+                      )
+                    }>
                     <td className="font-mono font-bold">{row.account.code}</td>
                     <td>{row.account.name}</td>
                     <td className="text-right font-mono">
@@ -2321,6 +2436,78 @@ function Reports({ data }: { data: WorkspaceData }) {
           </dl>
         </Card>
       </div>
+      {ledgerAccount && ledgerAccountCode ? (
+        <Card className="mt-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-black">
+                General ledger — {ledgerAccount.code} {ledgerAccount.name}
+              </h2>
+              <p className="text-base-content/50 mt-1 text-sm">
+                Approved postings in chronological order with a running balance
+                in the account&apos;s normal direction.
+              </p>
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setLedgerAccountCode(null)}>
+              Close ledger
+            </button>
+          </div>
+          {ledgerRows.length === 0 ? (
+            <EmptyState
+              title="No postings yet"
+              body="Approved documents touching this account will appear here."
+            />
+          ) : (
+            <div className="mt-4 overflow-x-auto">
+              <table className="table-sm table whitespace-nowrap">
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Document</th>
+                    <th>Description</th>
+                    <th className="text-right">Debit</th>
+                    <th className="text-right">Credit</th>
+                    <th className="text-right">Balance</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ledgerRows.map((row, index) => (
+                    <tr
+                      key={`${row.documentId}-${index}`}
+                      className="hover cursor-pointer"
+                      onClick={() => onViewDocument(row.documentId)}>
+                      <td className="font-mono">{row.date}</td>
+                      <td>
+                        <span className="font-mono font-bold">
+                          {row.documentNumber}
+                        </span>{' '}
+                        <span className="badge badge-ghost badge-xs">
+                          {DOCUMENT_TYPE_LABELS[row.documentType]}
+                        </span>
+                      </td>
+                      <td className="max-w-md truncate">
+                        {row.memo || row.description}
+                      </td>
+                      <td className="text-right font-mono">
+                        {row.debit > 0 ? formatVnd(row.debit) : '—'}
+                      </td>
+                      <td className="text-right font-mono">
+                        {row.credit > 0 ? formatVnd(row.credit) : '—'}
+                      </td>
+                      <td className="text-right font-mono font-bold">
+                        {formatVnd(row.balance)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      ) : null}
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
         <AgingReport data={data} />
         <CashFlowReportCard data={data} />
@@ -2609,6 +2796,15 @@ export default function AccountingApp() {
     }
   };
 
+  const queueVatSettlement = () => {
+    try {
+      accounting.createVatSettlementDocument();
+      setActiveModule('approvals');
+    } catch (cause) {
+      showError(cause, 'Could not create the VAT settlement document.');
+    }
+  };
+
   const autoMatchBank = () => {
     try {
       accounting.autoMatchBankStatementLines();
@@ -2802,7 +2998,8 @@ export default function AccountingApp() {
         onView={setSelectedDocumentId}
       />
     );
-  else if (activeModule === 'reports') content = <Reports data={data} />;
+  else if (activeModule === 'reports')
+    content = <Reports data={data} onViewDocument={setSelectedDocumentId} />;
   else if (activeModule === 'invoices') {
     content = (
       <Card>
@@ -3050,6 +3247,7 @@ export default function AccountingApp() {
             detail="Vietnamese-first chart mapping"
           />
         </div>
+        <VatSettlementCard data={data} onQueue={queueVatSettlement} />
         <Card className="mt-4">
           <h2 className="text-lg font-black">VAT control notes</h2>
           <p className="text-base-content/55 mt-2 text-sm">

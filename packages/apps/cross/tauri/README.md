@@ -60,6 +60,10 @@ parties, items and warehouses, and JSON import/export.
 | -------------------------------------------------------- | -------------------------------------------------------------- |
 | ![Fixed assets](screenshots/desktop/09-fixed-assets.png) | ![New fixed asset](screenshots/desktop/25-new-fixed-asset.png) |
 
+| VAT settlement in the Tax module       | General ledger drill-down                                    |
+| -------------------------------------- | ------------------------------------------------------------ |
+| ![Tax](screenshots/desktop/08-tax.png) | ![General ledger](screenshots/desktop/26-general-ledger.png) |
+
 | Inventory transfer form                                                  | Settings with persistence backend                |
 | ------------------------------------------------------------------------ | ------------------------------------------------ |
 | ![Inventory transfer](screenshots/desktop/18-new-inventory-transfer.png) | ![Settings](screenshots/desktop/13-settings.png) |

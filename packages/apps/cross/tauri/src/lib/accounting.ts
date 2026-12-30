@@ -7,6 +7,7 @@ import type {
   BankStatementLine,
   DocumentInput,
   DocumentStatus,
+  DocumentType,
   EInvoiceState,
   Entry,
   FixedAsset,
@@ -1990,6 +1991,164 @@ export function validateDepreciationDocument(
     );
   }
   return [...new Set(errors)];
+}
+
+export function accountLedgerPosition(
+  data: WorkspaceData,
+  accountCode: string
+): { debit: number; credit: number; balance: number } {
+  const account = data.accounts.find(
+    (candidate) => candidate.code === accountCode
+  );
+  const totals = approvedDocuments(data).reduce(
+    (accumulator, document) => {
+      for (const entry of document.entries) {
+        if (entry.accountCode !== accountCode) continue;
+        accumulator.debit += entry.debit;
+        accumulator.credit += entry.credit;
+      }
+      return accumulator;
+    },
+    { debit: 0, credit: 0 }
+  );
+  const net = totals.debit - totals.credit;
+  const balance = account?.normalSide === 'credit' ? -net : net;
+  return { ...totals, balance };
+}
+
+export function vatSettlementAmounts(data: WorkspaceData): {
+  inputVatBalance: number;
+  outputVatBalance: number;
+  settleableAmount: number;
+} {
+  const inputVatBalance = Math.max(
+    0,
+    accountLedgerPosition(data, '33311').balance
+  );
+  const outputVatBalance = Math.max(
+    0,
+    accountLedgerPosition(data, '3331').balance
+  );
+  return {
+    inputVatBalance,
+    outputVatBalance,
+    settleableAmount: Math.min(inputVatBalance, outputVatBalance),
+  };
+}
+
+export function vatSettlementEntries(amount: number): Omit<Entry, 'id'>[] {
+  return [
+    {
+      accountCode: '3331',
+      debit: amount,
+      credit: 0,
+      memo: 'Output VAT offset against deductible input VAT',
+    },
+    {
+      accountCode: '33311',
+      debit: 0,
+      credit: amount,
+      memo: 'Deductible input VAT settled against output VAT',
+    },
+  ];
+}
+
+export function validateVatSettlementDocument(
+  data: WorkspaceData,
+  document: Pick<AccountingDocument, 'type' | 'date' | 'entries'>,
+  excludeDocumentId?: string
+): string[] {
+  if (document.type !== 'vatSettlement') return [];
+  const errors: string[] = [];
+  const { settleableAmount } = vatSettlementAmounts(data);
+  if (settleableAmount <= 0) {
+    errors.push(
+      'There is no settleable VAT: both deductible input VAT (33311) and output VAT (3331) need positive ledger balances.'
+    );
+  }
+  const period = document.date.slice(0, 7);
+  const duplicate = data.documents.some(
+    (candidate) =>
+      candidate.id !== excludeDocumentId &&
+      candidate.type === 'vatSettlement' &&
+      candidate.status !== 'cancelled' &&
+      candidate.date.slice(0, 7) === period
+  );
+  if (duplicate) {
+    errors.push(`A VAT settlement document already exists for ${period}.`);
+  }
+  const expected = vatSettlementEntries(settleableAmount);
+  const outputEntry = document.entries.find(
+    (entry) => entry.accountCode === '3331' && entry.debit > 0
+  );
+  const inputEntry = document.entries.find(
+    (entry) => entry.accountCode === '33311' && entry.credit > 0
+  );
+  if (!outputEntry || outputEntry.debit !== settleableAmount) {
+    errors.push(
+      `VAT settlement must debit output VAT payable (3331) by ${formatVnd(settleableAmount)}; the document is stale or misstated.`
+    );
+  }
+  if (!inputEntry || inputEntry.credit !== settleableAmount) {
+    errors.push(
+      `VAT settlement must credit input VAT deductible (33311) by ${formatVnd(settleableAmount)}; the document is stale or misstated.`
+    );
+  }
+  if (
+    sumEntries(document.entries).debit !== settleableAmount ||
+    document.entries.length !== expected.length
+  ) {
+    errors.push('VAT settlement documents cannot contain additional postings.');
+  }
+  return [...new Set(errors)];
+}
+
+export interface GeneralLedgerRow {
+  documentId: string;
+  documentNumber: string;
+  documentType: DocumentType;
+  date: string;
+  description: string;
+  memo: string;
+  debit: number;
+  credit: number;
+  balance: number;
+}
+
+export function generalLedger(
+  data: WorkspaceData,
+  accountCode: string
+): GeneralLedgerRow[] {
+  const account = data.accounts.find(
+    (candidate) => candidate.code === accountCode
+  );
+  if (!account) return [];
+  const rows: GeneralLedgerRow[] = [];
+  let balance = 0;
+  const sorted = [...approvedDocuments(data)].sort((left, right) => {
+    const byDate = left.date.localeCompare(right.date);
+    if (byDate !== 0) return byDate;
+    return left.createdAt.localeCompare(right.createdAt);
+  });
+  for (const document of sorted) {
+    for (const entry of document.entries) {
+      if (entry.accountCode !== accountCode) continue;
+      const net = entry.debit - entry.credit;
+      balance += account.normalSide === 'credit' ? -net : net;
+      rows.push({
+        documentId: document.id,
+        documentNumber: document.number,
+        documentType: document.type,
+        date: document.date,
+        description: document.description,
+        memo: entry.memo,
+        debit: entry.debit,
+        credit: entry.credit,
+        balance,
+      });
+    }
+  }
+  return rows;
 }
 
 export function canTransitionEInvoice(

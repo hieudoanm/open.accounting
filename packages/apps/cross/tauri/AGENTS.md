@@ -23,6 +23,10 @@ Implemented first slice:
   updates
 - fixed-asset creation with validated master data and approval-controlled
   disposal write-off journals (214/811 against 211)
+- monthly VAT settlement documents offsetting ledger-verified input VAT (33311)
+  against output VAT (3331) with duplicate-period and staleness validation
+- trial-balance drill-down into per-account general ledgers with running
+  balances and document-detail navigation
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

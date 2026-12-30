@@ -64,6 +64,13 @@
 > warehouses and my company profile inside the app, so that new workspaces can
 > grow beyond the demo template without editing JSON exports by hand.
 
+## Accountant closing the period
+
+> As an accountant, I want to settle deductible input VAT against output VAT
+> once per month through an approval-controlled document, and drill from the
+> trial balance into any account's general ledger, so that period-end closing
+> is reproducible and every balance can be traced back to source documents.
+
 ## Accountant disposing of a fixed asset
 
 > As an accountant, I want to register new fixed assets with validated cost and

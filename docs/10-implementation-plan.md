@@ -59,6 +59,12 @@
   staleness protection, disposed-asset depreciation blocking and legacy
   workspace migration
 
+- Period-end closing and reporting depth: monthly VAT settlement documents
+  that offset ledger-verified input VAT (33311) against output VAT (3331) with
+  duplicate-period and staleness protection, plus trial-balance drill-down into
+  per-account general ledgers with chronological postings, running balances
+  and document-detail navigation
+
 ## Next
 
 1. Relational storage if the portable JSON model outgrows a single document

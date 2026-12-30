@@ -39,6 +39,10 @@ Implemented local-first slices:
   depreciation journals that enter the approval workflow
 - fixed-asset master-data creation with validation and approval-driven disposal
   write-offs that derecognize accumulated depreciation and net book value
+- monthly VAT settlement documents that offset ledger-verified input VAT
+  against output VAT through the approval workflow
+- general-ledger drill-down from the trial balance with chronological postings,
+  running balances in account-normal direction and document-detail navigation
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

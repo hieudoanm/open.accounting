@@ -1367,4 +1367,37 @@ describe('useAccounting workspace operations', () => {
       result.current.transitionDocument(disposalId, 'approved')
     ).toThrow('stale');
   });
+  it('queues and approves a VAT settlement that offsets ledger balances', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+
+    let documentId = '';
+    act(() => {
+      documentId = result.current.createVatSettlementDocument();
+    });
+    const document = result.current.data.documents.find(
+      (candidate) => candidate.id === documentId
+    );
+    expect(document).toMatchObject({
+      type: 'vatSettlement',
+      status: 'pendingApproval',
+    });
+    const debit = document!.entries.reduce(
+      (total, entry) => total + entry.debit,
+      0
+    );
+    expect(debit).toBeGreaterThan(0);
+
+    expect(() => result.current.createVatSettlementDocument()).toThrow(
+      'already exists'
+    );
+
+    act(() => {
+      result.current.transitionDocument(documentId, 'approved');
+    });
+    const approved = result.current.data.documents.find(
+      (candidate) => candidate.id === documentId
+    );
+    expect(approved?.status).toBe('approved');
+  });
 });

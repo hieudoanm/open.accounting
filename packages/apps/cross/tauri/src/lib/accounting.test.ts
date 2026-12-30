@@ -43,6 +43,11 @@ import {
   assetDisposalAmounts,
   assetDisposalEntries,
   validateAssetDisposalDocument,
+  validateVatSettlementDocument,
+  vatSettlementAmounts,
+  vatSettlementEntries,
+  accountLedgerPosition,
+  generalLedger,
   validateCompanyProfileInput,
   validateFixedAssetInput,
   validateItemInput,
@@ -1833,6 +1838,169 @@ describe('workspace format', () => {
       expect(
         normalized.accounts.some((account) => account.code === '811')
       ).toBe(true);
+    });
+  });
+  describe('VAT settlement', () => {
+    it('computes settleable amounts from ledger balances', () => {
+      const data = createSeedWorkspace();
+      const amounts = vatSettlementAmounts(data);
+      const input = accountLedgerPosition(data, '33311');
+      const output = accountLedgerPosition(data, '3331');
+      expect(input.balance).toBeGreaterThan(0);
+      expect(output.balance).toBeGreaterThan(0);
+      expect(amounts.settleableAmount).toBe(
+        Math.min(input.balance, output.balance)
+      );
+    });
+
+    it('builds balanced settlement entries', () => {
+      const entries = vatSettlementEntries(5000000);
+      expect(entries).toHaveLength(2);
+      expect(entries[0]).toMatchObject({
+        accountCode: '3331',
+        debit: 5000000,
+        credit: 0,
+      });
+      expect(entries[1]).toMatchObject({
+        accountCode: '33311',
+        debit: 0,
+        credit: 5000000,
+      });
+    });
+
+    it('validates settlement amount, shape, duplicates and ignores other types', () => {
+      const data = createSeedWorkspace();
+      const { settleableAmount } = vatSettlementAmounts(data);
+      const validDocument = {
+        type: 'vatSettlement' as const,
+        date: '2027-03-31',
+        entries: vatSettlementEntries(settleableAmount).map((entry, index) => ({
+          ...entry,
+          id: `entry-${index}`,
+        })),
+      };
+      expect(validateVatSettlementDocument(data, validDocument)).toEqual([]);
+      expect(
+        validateVatSettlementDocument(data, {
+          ...validDocument,
+          type: 'journal' as never,
+        })
+      ).toEqual([]);
+
+      const stale = {
+        ...validDocument,
+        entries: validDocument.entries.map((entry) =>
+          entry.accountCode === '3331'
+            ? { ...entry, debit: entry.debit - 1 }
+            : entry
+        ),
+      };
+      expect(
+        validateVatSettlementDocument(data, stale).some((error) =>
+          error.includes('stale')
+        )
+      ).toBe(true);
+
+      const extra = {
+        ...validDocument,
+        entries: [
+          ...validDocument.entries,
+          {
+            id: 'entry-extra',
+            accountCode: '642',
+            debit: 1,
+            credit: 0,
+            memo: '',
+          },
+        ],
+      };
+      expect(
+        validateVatSettlementDocument(data, extra).some((error) =>
+          error.includes('additional postings')
+        )
+      ).toBe(true);
+
+      const withDuplicate = {
+        ...data,
+        documents: [
+          ...data.documents,
+          {
+            ...validDocument,
+            id: 'doc-vat-dup',
+            number: 'VAT-DUP',
+            description: '',
+            status: 'pendingApproval' as const,
+            eInvoiceState: 'notApplicable' as const,
+            createdAt: 'x',
+          },
+        ],
+      };
+      expect(
+        validateVatSettlementDocument(withDuplicate, validDocument).some(
+          (error) => error.includes('already exists')
+        )
+      ).toBe(true);
+    });
+
+    it('refuses settlement when either ledger balance is not positive', () => {
+      const data = createSeedWorkspace();
+      const empty = { ...data, documents: [] as typeof data.documents };
+      const document = {
+        type: 'vatSettlement' as const,
+        date: '2027-03-31',
+        entries: vatSettlementEntries(1).map((entry, index) => ({
+          ...entry,
+          id: `entry-${index}`,
+        })),
+      };
+      expect(
+        validateVatSettlementDocument(empty, document).some((error) =>
+          error.includes('no settleable VAT')
+        )
+      ).toBe(true);
+    });
+  });
+
+  describe('general ledger', () => {
+    it('lists approved postings chronologically with running balances', () => {
+      const data = createSeedWorkspace();
+      const rows = generalLedger(data, '112');
+      expect(rows.length).toBeGreaterThan(1);
+      for (let index = 1; index < rows.length; index += 1) {
+        expect(
+          rows[index].date.localeCompare(rows[index - 1].date)
+        ).toBeGreaterThanOrEqual(0);
+      }
+      let balance = 0;
+      for (const row of rows) {
+        balance += row.debit - row.credit;
+        expect(row.balance).toBe(balance);
+      }
+      expect(rows.every((row) => row.documentType)).toBe(true);
+    });
+
+    it('tracks credit-normal balances in the credit direction', () => {
+      const data = createSeedWorkspace();
+      const rows = generalLedger(data, '3331');
+      expect(rows.length).toBeGreaterThan(0);
+      let balance = 0;
+      for (const row of rows) {
+        balance += row.credit - row.debit;
+        expect(row.balance).toBe(balance);
+      }
+    });
+
+    it('excludes draft and pending documents and unknown accounts', () => {
+      const data = createSeedWorkspace();
+      const pendingOnly = {
+        ...data,
+        documents: data.documents.map((document) => ({
+          ...document,
+          status: 'pendingApproval' as const,
+        })),
+      };
+      expect(generalLedger(pendingOnly, '112')).toEqual([]);
+      expect(generalLedger(data, '999')).toEqual([]);
     });
   });
 });

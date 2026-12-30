@@ -116,6 +116,14 @@ try {
     await save(file);
   }
 
+  await openModule('Reports');
+  await page
+    .getByRole('row', { name: /Bank deposits/ })
+    .first()
+    .click();
+  await save('26-general-ledger.png');
+  await page.getByRole('button', { name: 'Close ledger' }).click();
+
   await openModule('Fixed assets');
   await page.getByRole('button', { name: 'New asset' }).click();
   await page.getByRole('textbox', { name: 'Code' }).fill('FA-100');

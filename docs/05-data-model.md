@@ -68,6 +68,9 @@ key is versioned for future migrations.
   month; approving that journal increments elapsed useful life by one month.
   Assets carry an active/disposed lifecycle; depreciation cannot be generated
   for disposed assets
+- At most one non-cancelled VAT settlement document may exist per month; its
+  postings must exactly offset the smaller of the deductible input VAT (33311)
+  and output VAT payable (3331) ledger balances, revalidated at approval time
 - Asset disposal documents derecognize exactly the asset's current accumulated
   depreciation (214) and net book value (811) against the asset cost account
   (211); at most one open disposal may exist per asset, disposal entries are

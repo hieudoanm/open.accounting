@@ -21,6 +21,9 @@ import {
   normalizeTaxCode,
   normalizeWarehouseCode,
   assetDisposalEntries,
+  validateVatSettlementDocument,
+  vatSettlementAmounts,
+  vatSettlementEntries,
   normalizeAssetCode,
   validateAssetDisposalDocument,
   validateCompanyProfileInput,
@@ -98,6 +101,7 @@ export interface AccountingState {
   createDepreciationDocument: (assetId: string) => string;
   saveFixedAsset: (input: FixedAssetInput) => string;
   createAssetDisposalDocument: (assetId: string) => string;
+  createVatSettlementDocument: () => string;
   createBankStatementLine: (input: {
     date: string;
     reference: string;
@@ -465,6 +469,37 @@ export function useAccounting(): AccountingState {
     [data]
   );
 
+  const createVatSettlementDocument = useCallback(() => {
+    const { settleableAmount } = vatSettlementAmounts(data);
+    const now = new Date().toISOString();
+    const date = now.slice(0, 10);
+    const period = date.slice(0, 7);
+    const document: AccountingDocument = {
+      id: makeId('doc'),
+      type: 'vatSettlement',
+      number: `VAT-${period.replace('-', '')}`,
+      date,
+      description: `VAT settlement for ${period}: output VAT offset against deductible input VAT`,
+      status: 'pendingApproval',
+      eInvoiceState: 'notApplicable',
+      createdAt: now,
+      entries: vatSettlementEntries(settleableAmount).map((entry) => ({
+        ...entry,
+        id: makeId('entry'),
+      })),
+    };
+    const errors = [
+      ...validateDocument(document, data.accounts),
+      ...validateVatSettlementDocument(data, document),
+    ];
+    if (errors.length > 0) throw new Error(errors.join(' '));
+    setData((current) => ({
+      ...current,
+      documents: [document, ...current.documents],
+    }));
+    return document.id;
+  }, [data]);
+
   const saveFixedAsset = useCallback(
     (input: FixedAssetInput) => {
       const errors = validateFixedAssetInput(data, input);
@@ -700,6 +735,14 @@ export function useAccounting(): AccountingState {
         );
         if (disposalErrors.length > 0) {
           throw new Error(disposalErrors.join(' '));
+        }
+        const vatSettlementErrors = validateVatSettlementDocument(
+          data,
+          document,
+          documentId
+        );
+        if (vatSettlementErrors.length > 0) {
+          throw new Error(vatSettlementErrors.join(' '));
         }
         applyInventoryMovement(data, document);
       }
@@ -1034,6 +1077,7 @@ export function useAccounting(): AccountingState {
     createDocument,
     createInvoiceCorrectionDocument,
     createDepreciationDocument,
+    createVatSettlementDocument,
     saveFixedAsset,
     createAssetDisposalDocument,
     createBankStatementLine,

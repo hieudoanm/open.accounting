@@ -76,6 +76,14 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant reviewing balances at a point in time
+
+> As an accountant, I want to reconstruct receivable/payable aging as of any
+> past date, so that month-end balances match what was actually approved at
+> the time, and I want party statements scoped to a period with opening
+> balances carried forward, so counterparties can be sent clean periodic
+> statements.
+
 ## Accountant controlling cash
 
 > As an accountant, I want payments that would overdraw a cash or bank account

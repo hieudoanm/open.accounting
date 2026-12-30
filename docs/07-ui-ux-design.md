@@ -14,7 +14,10 @@ Desktop-first workspace layout inside the Tauri shell.
 - Reports expose a monthly period selector that scopes the income statement,
   presents the trial balance as of period end and prepends non-navigable
   opening-balance rows to period general ledgers; periodic income statements
-  show prior-month delta badges coloured by favourability
+  show prior-month delta badges coloured by favourability; aging reports
+  accept an as-of date and reconstruct positions from approval-time cutoffs,
+  and party statements accept a monthly period with non-navigable opening
+  rows
 - Reports expose trial-balance rows as drill-down targets opening a per-account
   general ledger with running balances; ledger rows open the source document
   detail

@@ -284,7 +284,14 @@ function PartyStatementCard({
   onClose: () => void;
   onViewDocument?: (documentId: string) => void;
 }) {
-  const statement = partyStatement(data, partyId);
+  const [periodInput, setPeriodInput] = useState('');
+  const period = useMemo(() => {
+    if (!/^\d{4}-\d{2}$/.test(periodInput)) return undefined;
+    const [year, month] = periodInput.split('-').map(Number);
+    const end = new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
+    return { start: `${periodInput}-01`, end };
+  }, [periodInput]);
+  const statement = partyStatement(data, partyId, period);
   if (!statement) return null;
   const direction =
     statement.party.role === 'customer' ? 'receivable' : 'payable';
@@ -308,6 +315,21 @@ function PartyStatementCard({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          <input
+            type="month"
+            className="input input-sm input-bordered"
+            value={periodInput}
+            onChange={(event) => setPeriodInput(event.target.value)}
+            aria-label="Statement period"
+          />
+          {periodInput ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={() => setPeriodInput('')}>
+              All time
+            </button>
+          ) : null}
           <span className="badge badge-outline font-mono">
             closing {formatVnd(statement.closingBalance)}
           </span>
@@ -319,9 +341,15 @@ function PartyStatementCard({
           </button>
         </div>
       </div>
-      {statement.rows.length === 0 ? (
+      {statement.rows.length === 0 &&
+      !(
+        period &&
+        statement.openingBalance !== undefined &&
+        statement.openingBalance !== 0
+      ) ? (
         <div className="border-base-300 text-base-content/55 rounded-xl border border-dashed px-4 py-6 text-center text-sm">
-          No approved control-account postings for this party yet.
+          No approved control-account postings for this party
+          {period ? ' in this period' : ''} yet.
         </div>
       ) : (
         <div className="overflow-x-auto">
@@ -337,6 +365,19 @@ function PartyStatementCard({
               </tr>
             </thead>
             <tbody>
+              {period && statement.openingBalance !== undefined ? (
+                <tr className="text-base-content/60">
+                  <td className="font-mono">{period.start}</td>
+                  <td colSpan={2} className="font-semibold">
+                    Opening balance carried forward
+                  </td>
+                  <td className="text-right font-mono">—</td>
+                  <td className="text-right font-mono">—</td>
+                  <td className="text-right font-mono font-bold">
+                    {formatVnd(statement.openingBalance)}
+                  </td>
+                </tr>
+              ) : null}
               {statement.rows.map((row) => (
                 <tr
                   key={row.documentId}

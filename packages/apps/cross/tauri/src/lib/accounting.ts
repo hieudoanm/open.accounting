@@ -1605,10 +1605,20 @@ export function invoiceCorrectionGrossAmount(
     .reduce((total, entry) => total + entry.debit + entry.credit, 0);
 }
 
+function approvedOnOrBefore(
+  document: AccountingDocument,
+  asOf?: string
+): boolean {
+  if (!asOf) return true;
+  const approvedDate = document.approvedAt?.slice(0, 10) ?? document.date;
+  return approvedDate <= asOf;
+}
+
 export function invoiceCorrectionTotals(
   data: WorkspaceData,
   invoice: Invoice,
-  excludeDocumentId?: string
+  excludeDocumentId?: string,
+  asOf?: string
 ): { increaseGross: number; decreaseGross: number; cancelled: boolean } {
   return data.documents.reduce<{
     increaseGross: number;
@@ -1620,7 +1630,8 @@ export function invoiceCorrectionTotals(
         document.id === excludeDocumentId ||
         document.status !== 'approved' ||
         document.correctedInvoiceId !== invoice.id ||
-        !isInvoiceCorrectionDocument(document)
+        !isInvoiceCorrectionDocument(document) ||
+        !approvedOnOrBefore(document, asOf)
       ) {
         return totals;
       }
@@ -1643,16 +1654,23 @@ export function invoiceCorrectionTotals(
 export function effectiveInvoiceAmounts(
   data: WorkspaceData,
   invoice: Invoice,
-  excludeDocumentId?: string
+  excludeDocumentId?: string,
+  asOf?: string
 ): { net: number; vat: number; gross: number } {
-  const corrections = invoiceCorrectionTotals(data, invoice, excludeDocumentId);
+  const corrections = invoiceCorrectionTotals(
+    data,
+    invoice,
+    excludeDocumentId,
+    asOf
+  );
   if (corrections.cancelled) return { net: 0, vat: 0, gross: 0 };
   const signed = data.documents.reduce(
     (totals, document) => {
       if (
         document.id === excludeDocumentId ||
         document.status !== 'approved' ||
-        document.correctedInvoiceId !== invoice.id
+        document.correctedInvoiceId !== invoice.id ||
+        !approvedOnOrBefore(document, asOf)
       ) {
         return totals;
       }
@@ -1672,22 +1690,25 @@ export function effectiveInvoiceAmounts(
 export function effectiveInvoiceGross(
   data: WorkspaceData,
   invoice: Invoice,
-  excludeDocumentId?: string
+  excludeDocumentId?: string,
+  asOf?: string
 ): number {
-  return effectiveInvoiceAmounts(data, invoice, excludeDocumentId).gross;
+  return effectiveInvoiceAmounts(data, invoice, excludeDocumentId, asOf).gross;
 }
 
 export function approvedInvoiceSettlementAmount(
   data: WorkspaceData,
   invoice: Invoice,
-  excludeDocumentId?: string
+  excludeDocumentId?: string,
+  asOf?: string
 ): number {
   return data.documents
     .filter(
       (document) =>
         document.id !== excludeDocumentId &&
         document.status === 'approved' &&
-        document.settlementInvoiceId === invoice.id
+        document.settlementInvoiceId === invoice.id &&
+        approvedOnOrBefore(document, asOf)
     )
     .reduce((total, document) => total + documentSettlementAmount(document), 0);
 }
@@ -1942,8 +1963,22 @@ export function invoiceSettlementRows(
     if (!sourceDocument || !approvedInvoiceDocuments.has(sourceDocument.id)) {
       return [];
     }
-    const grossAmount = effectiveInvoiceGross(data, invoice);
-    const settledAmount = approvedInvoiceSettlementAmount(data, invoice);
+    const asOfDate = asOf.toISOString().slice(0, 10);
+    if (!approvedOnOrBefore(sourceDocument as AccountingDocument, asOfDate)) {
+      return [];
+    }
+    const grossAmount = effectiveInvoiceGross(
+      data,
+      invoice,
+      undefined,
+      asOfDate
+    );
+    const settledAmount = approvedInvoiceSettlementAmount(
+      data,
+      invoice,
+      undefined,
+      asOfDate
+    );
     const outstandingAmount = Math.max(grossAmount - settledAmount, 0);
     const ageDays = invoiceAgeDays(invoice.date, asOf);
     return [
@@ -2149,12 +2184,14 @@ export interface PartyStatement {
   party: Party;
   controlAccountCode: string;
   rows: PartyStatementRow[];
+  openingBalance?: number;
   closingBalance: number;
 }
 
 export function partyStatement(
   data: WorkspaceData,
-  partyId: string
+  partyId: string,
+  period?: { start: string; end: string }
 ): PartyStatement | null {
   const party = data.parties.find((candidate) => candidate.id === partyId);
   if (!party) return null;
@@ -2162,6 +2199,7 @@ export function partyStatement(
   const creditNormal = party.role === 'supplier';
   const rows: PartyStatementRow[] = [];
   let balance = 0;
+  let openingBalance = 0;
   const sorted = [...approvedDocuments(data)].sort((left, right) => {
     const byDate = left.date.localeCompare(right.date);
     if (byDate !== 0) return byDate;
@@ -2182,7 +2220,15 @@ export function partyStatement(
       0
     );
     const net = debit - credit;
-    balance += creditNormal ? -net : net;
+    const signedNet = creditNormal ? -net : net;
+    if (period) {
+      if (document.date < period.start) {
+        openingBalance += signedNet;
+        continue;
+      }
+      if (document.date > period.end) continue;
+    }
+    balance += signedNet;
     rows.push({
       documentId: document.id,
       documentNumber: document.number,
@@ -2191,10 +2237,16 @@ export function partyStatement(
       description: document.description,
       debit,
       credit,
-      balance,
+      balance: openingBalance + balance,
     });
   }
-  return { party, controlAccountCode, rows, closingBalance: balance + 0 };
+  return {
+    party,
+    controlAccountCode,
+    rows,
+    openingBalance: period ? openingBalance + 0 : undefined,
+    closingBalance: openingBalance + balance + 0,
+  };
 }
 
 export function vatSettlementAmounts(data: WorkspaceData): {

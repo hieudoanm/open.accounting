@@ -43,6 +43,8 @@ Implemented first slice:
   ledger drill-downs
 - approval-time liquidity protection blocking cash/bank overdrafts, plus
   prior-month comparison deltas in periodic income statements
+- as-of aging reconstruction with approval-time cutoffs, plus period-scoped
+  party statements carrying opening balances forward
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

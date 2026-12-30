@@ -60,6 +60,8 @@ Implemented local-first slices:
 - approval-time liquidity protection that blocks cash and bank overdrafts
 - prior-month comparison deltas in periodic income statements, coloured by
   favourability
+- as-of receivable/payable aging reconstruction using approval-time cutoffs
+- period-scoped party account statements with opening-balance carry-forward
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

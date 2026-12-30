@@ -96,6 +96,10 @@
   blocking cash/bank overdrafts with same-document offset awareness, plus
   prior-month comparison deltas coloured by favourability in periodic income
   statements
+- As-of aging reconstruction and period-scoped party statements: aging
+  balances reconstructable at any date using approval-time cutoffs for
+  invoices, corrections and settlements, and customer/supplier statements
+  scoped to monthly periods with opening-balance carry-forward
 
 ## Next
 

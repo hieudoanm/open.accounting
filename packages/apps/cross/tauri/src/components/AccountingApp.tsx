@@ -2121,7 +2121,9 @@ function invoiceAgingTotals(
 }
 
 function AgingReport({ data }: { data: WorkspaceData }) {
-  const rows = invoiceSettlementRows(data);
+  const [asOfInput, setAsOfInput] = useState('');
+  const asOf = asOfInput ? new Date(`${asOfInput}T23:59:59`) : new Date();
+  const rows = invoiceSettlementRows(data, asOf);
   const buckets: Array<InvoiceSettlementRow['agingBucket']> = [
     '0-30',
     '31-60',
@@ -2144,10 +2146,36 @@ function AgingReport({ data }: { data: WorkspaceData }) {
             Outstanding approved invoice balances grouped by invoice age.
           </p>
         </div>
-        <span className="badge badge-outline">
-          {openInvoiceCount} open invoice(s)
-        </span>
+        <div className="flex items-center gap-3">
+          <label className="flex items-center gap-2 text-sm">
+            <span className="text-base-content/60">As of</span>
+            <input
+              type="date"
+              className="input input-sm input-bordered"
+              value={asOfInput}
+              onChange={(event) => setAsOfInput(event.target.value)}
+              aria-label="Aging as of"
+            />
+          </label>
+          {asOfInput ? (
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs"
+              onClick={() => setAsOfInput('')}>
+              Today
+            </button>
+          ) : null}
+          <span className="badge badge-outline">
+            {openInvoiceCount} open invoice(s)
+          </span>
+        </div>
       </div>
+      {asOfInput ? (
+        <p className="text-base-content/50 mt-2 text-xs">
+          Reconstructed as of {asOfInput}: only invoices, corrections and
+          settlements approved on or before that date are counted.
+        </p>
+      ) : null}
       <div className="mt-4 overflow-x-auto">
         <table className="table-sm table">
           <thead>

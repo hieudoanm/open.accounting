@@ -167,11 +167,19 @@ try {
     .getByRole('button', { name: 'Statement for Anpha Retail JSC' })
     .click();
   await page.waitForTimeout(300);
+  await page.locator('input[aria-label="Statement period"]').fill('2026-12');
+  await page.waitForTimeout(300);
   await page.evaluate(() => window.scrollTo(0, 0));
   await save('29-party-statement.png');
   await page
     .getByRole('button', { name: 'Statement for Anpha Retail JSC' })
     .click();
+
+  await openModule('Reports');
+  await page.locator('input[aria-label="Aging as of"]').fill('2026-11-20');
+  await page.waitForTimeout(300);
+  await save('31-as-of-aging.png');
+  await page.getByRole('button', { name: 'Today' }).click();
 
   await openModule('Sales');
   await page.getByRole('button', { name: /View SI-0001/ }).click();

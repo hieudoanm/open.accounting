@@ -98,7 +98,10 @@ The repository is a pnpm/Turborepo monorepo.
   </tr>
   <tr>
     <td>
-      <img src="packages/apps/cross/tauri/screenshots/desktop/29-party-statement.png" alt="Customer account statement in master data" />
+      <img src="packages/apps/cross/tauri/screenshots/desktop/29-party-statement.png" alt="Period-scoped customer account statement in master data" />
+    </td>
+    <td>
+      <img src="packages/apps/cross/tauri/screenshots/desktop/31-as-of-aging.png" alt="As-of receivable and payable aging reconstruction" />
     </td>
     <td>
       <img src="packages/apps/cross/tauri/screenshots/desktop/03-cash-banking.png" alt="Cash and banking with bank-statement reconciliation" />

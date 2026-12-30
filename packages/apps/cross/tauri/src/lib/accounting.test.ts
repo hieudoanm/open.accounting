@@ -484,6 +484,97 @@ describe('bank statement reconciliation', () => {
   });
 });
 
+describe('as-of settlement reconstruction and statement periods', () => {
+  it('reconstructs aging as of a date before a settlement was approved', () => {
+    const data = createSeedWorkspace();
+    const settlement = data.documents.find(
+      (document) => document.settlementInvoiceId === 'inv-out-1'
+    );
+    expect(settlement).toBeDefined();
+    const approvedDate =
+      settlement!.approvedAt?.slice(0, 10) ?? settlement!.date;
+
+    const beforeSettlement = invoiceSettlementRows(
+      data,
+      new Date(new Date(`${approvedDate}T00:00:00Z`).getTime() - 86_400_000)
+    ).find((row) => row.invoice.id === 'inv-out-1');
+    expect(beforeSettlement!.settledAmount).toBe(0);
+    expect(beforeSettlement!.outstandingAmount).toBe(
+      beforeSettlement!.grossAmount
+    );
+    expect(beforeSettlement!.settlementStatus).toBe('open');
+
+    const afterSettlement = invoiceSettlementRows(
+      data,
+      new Date(`${approvedDate}T12:00:00Z`)
+    ).find((row) => row.invoice.id === 'inv-out-1');
+    expect(afterSettlement!.settledAmount).toBe(300_000_000);
+  });
+
+  it('excludes invoices approved after the as-of date', () => {
+    const data = createSeedWorkspace();
+    const source = data.documents.find((document) =>
+      data.invoices.some(
+        (invoice) =>
+          invoice.documentId === document.id && invoice.id === 'inv-out-1'
+      )
+    );
+    const approvedDate = source!.approvedAt?.slice(0, 10) ?? source!.date;
+    const rows = invoiceSettlementRows(
+      data,
+      new Date(new Date(`${approvedDate}T00:00:00Z`).getTime() - 86_400_000)
+    );
+    expect(rows.some((row) => row.invoice.id === 'inv-out-1')).toBe(false);
+  });
+
+  it('scopes party statements to a period with opening balance carry-forward', () => {
+    const data = createSeedWorkspace();
+    const allTime = partyStatement(data, 'customer-1');
+    const dates = allTime!.rows.map((row) => row.date).sort();
+    const firstMonth = dates[0].slice(0, 7);
+    const end = new Date(
+      Date.UTC(Number(firstMonth.slice(0, 4)), Number(firstMonth.slice(5)), 0)
+    )
+      .toISOString()
+      .slice(0, 10);
+    const period = { start: `${firstMonth}-01`, end };
+    const scoped = partyStatement(data, 'customer-1', period);
+
+    expect(scoped!.openingBalance).toBeDefined();
+    const expectedOpening = allTime!.rows
+      .filter((row) => row.date < period.start)
+      .reduce((total, row) => total + row.debit - row.credit, 0);
+    expect(scoped!.openingBalance).toBe(expectedOpening + 0);
+    expect(
+      scoped!.rows.every(
+        (row) => row.date >= period.start && row.date <= period.end
+      )
+    ).toBe(true);
+
+    let balance = scoped!.openingBalance!;
+    for (const row of scoped!.rows) {
+      balance += row.debit - row.credit;
+      expect(row.balance).toBe(balance);
+    }
+    expect(scoped!.closingBalance).toBe(balance);
+
+    // running balances align with the all-time statement for shared documents
+    for (const row of scoped!.rows) {
+      const matching = allTime!.rows.find(
+        (candidate) => candidate.documentId === row.documentId
+      );
+      expect(matching!.balance).toBe(row.balance);
+    }
+  });
+
+  it('keeps all-time statement behaviour when no period is given', () => {
+    const data = createSeedWorkspace();
+    const statement = partyStatement(data, 'customer-1');
+    expect(statement!.openingBalance).toBeUndefined();
+    expect(statement!.closingBalance).toBe(580_000_000);
+  });
+});
+
 describe('invoice settlement and aging', () => {
   const asOf = new Date('2026-12-29T00:00:00.000Z');
 

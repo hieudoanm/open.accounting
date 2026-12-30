@@ -96,6 +96,9 @@ key is versioned for future migrations.
 - Cash and bank accounts may not be overdrawn: approval rejects documents
   whose cash credits exceed the available balance plus same-document cash
   debits
+- Aging reconstruction is approval-time aware: invoices, corrections and
+  settlements approved after the as-of date are excluded, so historical
+  month-end positions are reproducible
 - Warehouse stock may not become negative; sales, decrease adjustments and
   quantity-carrying invoice corrections check availability in the selected
   warehouse, not only aggregate item stock. Approval updates aggregate item

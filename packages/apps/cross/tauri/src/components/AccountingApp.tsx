@@ -24,6 +24,7 @@ import {
   PiSun,
   PiUploadSimple,
   PiVault,
+  PiCopy,
   PiNotePencil,
   PiWarningCircle,
 } from 'react-icons/pi';
@@ -37,6 +38,7 @@ import {
   cashMovement,
   cashPosition,
   documentInvoiceAmounts,
+  validateDocumentDuplication,
   documentNotes,
   effectiveInvoiceAmounts,
   effectiveInvoiceGross,
@@ -896,14 +898,18 @@ function DocumentDetailModal({
   document,
   onClose,
   onAddNote,
+  onDuplicate,
 }: {
   data: WorkspaceData;
   document: AccountingDocument;
   onClose: () => void;
   onAddNote?: (documentId: string, text: string) => void;
+  onDuplicate?: (documentId: string) => string;
 }) {
   const [noteText, setNoteText] = useState('');
   const [noteError, setNoteError] = useState('');
+  const [duplicateError, setDuplicateError] = useState('');
+  const duplicable = validateDocumentDuplication(document).length === 0;
   const notes = documentNotes(data, document.id);
   const totals = sumEntries(document.entries);
   const errors = [
@@ -960,6 +966,24 @@ function DocumentDetailModal({
               <span className="badge badge-outline">
                 {document.eInvoiceState}
               </span>
+              {onDuplicate && duplicable ? (
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  title="Clone as a new draft"
+                  onClick={() => {
+                    try {
+                      onDuplicate(document.id);
+                      onClose();
+                    } catch (cause) {
+                      setDuplicateError(
+                        cause instanceof Error ? cause.message : String(cause)
+                      );
+                    }
+                  }}>
+                  <PiCopy /> Duplicate
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="btn btn-sm btn-circle btn-ghost"
@@ -1177,6 +1201,9 @@ function DocumentDetailModal({
             ) : null}
             {noteError ? (
               <p className="text-error mt-2 text-xs">{noteError}</p>
+            ) : null}
+            {duplicateError ? (
+              <p className="text-error mt-2 text-xs">{duplicateError}</p>
             ) : null}
           </div>
         </div>
@@ -4310,6 +4337,7 @@ export default function AccountingApp() {
           document={selectedDocument}
           onClose={() => setSelectedDocumentId(null)}
           onAddNote={accounting.addDocumentNote}
+          onDuplicate={accounting.duplicateDocument}
         />
       ) : null}
       {assetModalOpen ? (

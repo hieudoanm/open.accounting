@@ -2293,6 +2293,27 @@ export function partyStatement(
   };
 }
 
+const DUPLICABLE_DOCUMENT_TYPES = new Set<DocumentType>([
+  'receipt',
+  'payment',
+  'journal',
+  'purchaseInvoice',
+  'salesInvoice',
+  'inventoryAdjustment',
+  'inventoryTransfer',
+]);
+
+export function validateDocumentDuplication(
+  document: Pick<AccountingDocument, 'type'>
+): string[] {
+  if (!DUPLICABLE_DOCUMENT_TYPES.has(document.type)) {
+    return [
+      'Generated documents (depreciation, settlements, closings, openings, disposals and corrections) are produced by their dedicated workflows and cannot be duplicated.',
+    ];
+  }
+  return [];
+}
+
 export function validateRecurringTemplate(
   data: WorkspaceData,
   template: Pick<

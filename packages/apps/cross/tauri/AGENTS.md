@@ -49,6 +49,7 @@ Implemented first slice:
 - monthly recurring document templates generating drafts with due catch-up
 - multi-line journal entry editing in the new-document form
 - trailing monthly income trend analytics on the dashboard
+- document duplication cloning operational documents into fresh drafts
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

@@ -35,6 +35,7 @@ import {
   normalizeAssetCode,
   validateAssetDisposalDocument,
   validateCompanyProfileInput,
+  validateDocumentDuplication,
   validateDocumentNote,
   validateDocument,
   validateDepreciationDocument,
@@ -143,6 +144,7 @@ export interface AccountingState {
   resetWorkspace: () => void;
   updateCompanyProfile: (input: CompanyProfileInput) => void;
   addDocumentNote: (documentId: string, text: string) => void;
+  duplicateDocument: (documentId: string) => string;
   saveRecurringTemplate: (
     input: RecurringTemplateInput,
     templateId?: string
@@ -1066,6 +1068,42 @@ export function useAccounting(): AccountingState {
     [data]
   );
 
+  const duplicateDocument = useCallback(
+    (documentId: string) => {
+      const source = data.documents.find(
+        (document) => document.id === documentId
+      );
+      if (!source) throw new Error('Document not found.');
+      const errors = validateDocumentDuplication(source);
+      if (errors.length > 0) throw new Error(errors.join(' '));
+      const today = new Date().toISOString().slice(0, 10);
+      const usedNumbers = new Set(
+        data.documents.map((document) => document.number)
+      );
+      let number = `${source.number}-COPY`;
+      let suffix = 2;
+      while (usedNumbers.has(number)) {
+        number = `${source.number}-COPY${suffix}`;
+        suffix += 1;
+      }
+      return createDocument({
+        type: source.type,
+        number,
+        date: today,
+        partyId: source.partyId,
+        description: source.description,
+        itemSku: source.itemSku,
+        quantity: source.quantity,
+        warehouseId: source.warehouseId,
+        transferWarehouseId: source.transferWarehouseId,
+        adjustmentDirection: source.adjustmentDirection,
+        settlementInvoiceId: undefined,
+        entries: source.entries.map((entry) => ({ ...entry })),
+      });
+    },
+    [data, createDocument]
+  );
+
   const saveRecurringTemplate = useCallback(
     (input: RecurringTemplateInput, templateId?: string) => {
       if (
@@ -1371,6 +1409,7 @@ export function useAccounting(): AccountingState {
     importWorkspace,
     resetWorkspace,
     updateCompanyProfile,
+    duplicateDocument,
     saveRecurringTemplate,
     removeRecurringTemplate,
     generateRecurringDocuments,

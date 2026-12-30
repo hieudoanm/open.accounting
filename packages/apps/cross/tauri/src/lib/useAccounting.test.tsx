@@ -1652,4 +1652,56 @@ describe('useAccounting workspace operations', () => {
     });
     expect(again).toBe(0);
   });
+
+  it('duplicates operational documents as fresh drafts', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const source = result.current.data.documents.find(
+      (document) => document.number === 'PV-0002'
+    );
+    expect(source).toBeDefined();
+    const countBefore = result.current.data.documents.length;
+
+    let newId = '';
+    act(() => {
+      newId = result.current.duplicateDocument(source!.id);
+    });
+    expect(newId).not.toBe(source!.id);
+    expect(result.current.data.documents.length).toBe(countBefore + 1);
+    const clone = result.current.data.documents.find(
+      (document) => document.id === newId
+    );
+    expect(clone).toBeDefined();
+    expect(clone!.status).toBe('draft');
+    expect(clone!.number).toBe('PV-0002-COPY');
+    expect(clone!.approvedAt).toBeUndefined();
+    expect(clone!.entries.length).toBe(source!.entries.length);
+    expect(clone!.entries[0].debit).toBe(source!.entries[0].debit);
+    expect(clone!.settlementInvoiceId).toBeUndefined();
+
+    // second duplication dedupes the number
+    act(() => {
+      result.current.duplicateDocument(source!.id);
+    });
+    expect(
+      result.current.data.documents.some(
+        (document) => document.number === 'PV-0002-COPY2'
+      )
+    ).toBe(true);
+  });
+
+  it('blocks duplication of generated documents', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const opening = result.current.data.documents.find(
+      (document) => document.type === 'openingBalance'
+    );
+    expect(opening).toBeDefined();
+    expect(() => result.current.duplicateDocument(opening!.id)).toThrow(
+      'dedicated workflows'
+    );
+    expect(() => result.current.duplicateDocument('missing')).toThrow(
+      'not found'
+    );
+  });
 });

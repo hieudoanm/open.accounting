@@ -76,6 +76,13 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant repeating similar documents
+
+> As an accountant, I want to duplicate an existing document into a fresh
+> draft, so repetitive postings like monthly service invoices start from a
+> correct copy instead of re-keying every line — while generated documents
+> like closings and settlements stay exclusive to their own workflows.
+
 ## Owner reviewing business performance
 
 > As a business owner, I want the dashboard to show monthly revenue and

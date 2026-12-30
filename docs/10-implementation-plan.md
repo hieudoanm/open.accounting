@@ -109,6 +109,9 @@
   lines with per-line accounts, amounts and memos instead of simple pairs
 - Dashboard trend analytics: trailing monthly revenue/expense bars with
   profit badges computed from operational period income statements
+- Document duplication: operational documents clone into fresh drafts with
+  deduplicated copy numbers; generated documents stay exclusive to their
+  dedicated workflows
 
 ## Next
 

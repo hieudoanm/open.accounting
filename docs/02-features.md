@@ -57,6 +57,9 @@ Implemented local-first slices:
 - period-filtered reporting with monthly scoping for income statements,
   as-of-period-end trial balances and opening-balance carry-forward in
   general ledgers
+- approval-time liquidity protection that blocks cash and bank overdrafts
+- prior-month comparison deltas in periodic income statements, coloured by
+  favourability
 - manual and CSV-imported bank-statement lines with exact signed-amount
   matching, normalized reference/date-tolerant suggestions, one-to-one document
   allocation, ignore/unmatch controls and unmatched ledger movement review

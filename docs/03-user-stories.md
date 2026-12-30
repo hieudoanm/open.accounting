@@ -76,6 +76,13 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant controlling cash
+
+> As an accountant, I want payments that would overdraw a cash or bank account
+> blocked at approval time, so that the ledger can never carry a negative cash
+> position, and I want monthly income statements compared against the prior
+> month so period performance is visible at a glance.
+
 ## Accountant paying tax liabilities
 
 > As an accountant, I want to settle outstanding VAT payable to the tax

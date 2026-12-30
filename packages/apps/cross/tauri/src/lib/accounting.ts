@@ -2234,6 +2234,47 @@ export function vatSettlementEntries(amount: number): Omit<Entry, 'id'>[] {
   ];
 }
 
+export function validateCashLiquidity(
+  data: WorkspaceData,
+  document: Pick<AccountingDocument, 'entries'>,
+  excludeDocumentId?: string
+): string[] {
+  const errors: string[] = [];
+  for (const accountCode of ['111', '112']) {
+    const credit = document.entries
+      .filter((entry) => entry.accountCode === accountCode)
+      .reduce((total, entry) => total + entry.credit, 0);
+    if (credit <= 0) continue;
+    const debit = document.entries
+      .filter((entry) => entry.accountCode === accountCode)
+      .reduce((total, entry) => total + entry.debit, 0);
+    let balance = 0;
+    const sorted = [...approvedDocuments(data)].sort((left, right) => {
+      const byDate = left.date.localeCompare(right.date);
+      if (byDate !== 0) return byDate;
+      return left.createdAt.localeCompare(right.createdAt);
+    });
+    for (const approved of sorted) {
+      if (approved.id === excludeDocumentId) continue;
+      for (const entry of approved.entries) {
+        if (entry.accountCode === accountCode) {
+          balance += entry.debit - entry.credit;
+        }
+      }
+    }
+    const available = balance + debit;
+    if (credit > available) {
+      const account = data.accounts.find(
+        (candidate) => candidate.code === accountCode
+      );
+      errors.push(
+        `${account?.name ?? accountCode} only has ${formatVnd(Math.max(0, balance))} available; this document pays out ${formatVnd(credit)} and would overdraw the account.`
+      );
+    }
+  }
+  return [...new Set(errors)];
+}
+
 export function vatPaymentEntries(amount: number): Omit<Entry, 'id'>[] {
   return [
     {

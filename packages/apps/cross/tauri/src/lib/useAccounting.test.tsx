@@ -1528,4 +1528,55 @@ describe('useAccounting workspace operations', () => {
       'no outstanding output VAT payable'
     );
   });
+  it('blocks approval of payments that would overdraw the bank account', async () => {
+    const { result } = renderHook(() => useAccounting());
+    await waitFor(() => expect(result.current.hydrated).toBe(true));
+    const bank = result.current.data.documents
+      .filter((document) => document.status === 'approved')
+      .reduce((total, document) => {
+        for (const entry of document.entries) {
+          if (entry.accountCode === '112') total += entry.debit - entry.credit;
+        }
+        return total;
+      }, 0);
+
+    // create an oversized payment directly through the document form path
+    const overdraft = bank + 1;
+    let documentId = '';
+    act(() => {
+      documentId = result.current.createDocument({
+        type: 'payment',
+        number: 'PMT-OVERDRAFT',
+        date: '2026-12-30',
+        description: 'Overdraft attempt',
+        entries: [
+          {
+            id: 'od-1',
+            accountCode: '642',
+            debit: overdraft,
+            credit: 0,
+            memo: '',
+          },
+          {
+            id: 'od-2',
+            accountCode: '112',
+            debit: 0,
+            credit: overdraft,
+            memo: '',
+          },
+        ],
+      });
+    });
+    const created = result.current.data.documents.find(
+      (candidate) => candidate.id === documentId
+    );
+    if (created?.status === 'draft') {
+      act(() => {
+        result.current.transitionDocument(documentId, 'pendingApproval');
+      });
+    }
+    expect(() =>
+      result.current.transitionDocument(documentId, 'approved')
+    ).toThrow('overdraw');
+  });
 });

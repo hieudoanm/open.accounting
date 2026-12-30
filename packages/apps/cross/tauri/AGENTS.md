@@ -41,6 +41,8 @@ Implemented first slice:
 - period-filtered reporting: monthly scoping for income statements,
   as-of-period-end trial balances and opening-balance carry-forward in general
   ledger drill-downs
+- approval-time liquidity protection blocking cash/bank overdrafts, plus
+  prior-month comparison deltas in periodic income statements
 - stock-linked invoice approval with weighted-average cost and warehouse-level
   stock checks
 - inventory adjustment/transfer documents, warehouse stock positions and

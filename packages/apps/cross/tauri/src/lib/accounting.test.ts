@@ -46,6 +46,7 @@ import {
   balanceSheet,
   openingBalanceEntries,
   partyStatement,
+  validateCashLiquidity,
   validateVatPaymentDocument,
   vatPaymentEntries,
   validateOpeningBalanceDocument,
@@ -2549,6 +2550,73 @@ describe('workspace format', () => {
           error.includes('no outstanding output VAT')
         )
       ).toBe(true);
+    });
+  });
+  describe('cash liquidity', () => {
+    it('allows payments within the available bank balance', () => {
+      const data = createSeedWorkspace();
+      const document = {
+        entries: [
+          { id: 'a', accountCode: '642', debit: 1000, credit: 0, memo: '' },
+          { id: 'b', accountCode: '112', debit: 0, credit: 1000, memo: '' },
+        ],
+      };
+      expect(validateCashLiquidity(data, document)).toEqual([]);
+    });
+
+    it('blocks payments exceeding the available balance', () => {
+      const data = createSeedWorkspace();
+      const bank = accountLedgerPosition(data, '112');
+      const document = {
+        entries: [
+          {
+            id: 'a',
+            accountCode: '642',
+            debit: bank.debit - bank.credit + 1,
+            credit: 0,
+            memo: '',
+          },
+          {
+            id: 'b',
+            accountCode: '112',
+            debit: 0,
+            credit: bank.debit - bank.credit + 1,
+            memo: '',
+          },
+        ],
+      };
+      const errors = validateCashLiquidity(data, document);
+      expect(errors.some((error) => error.includes('overdraw'))).toBe(true);
+    });
+
+    it('counts same-document cash debits toward availability', () => {
+      const data = createSeedWorkspace();
+      const bank = accountLedgerPosition(data, '112');
+      const balance = bank.debit - bank.credit;
+      const document = {
+        entries: [
+          { id: 'a', accountCode: '112', debit: 100, credit: 0, memo: '' },
+          {
+            id: 'b',
+            accountCode: '112',
+            debit: 0,
+            credit: balance + 100,
+            memo: '',
+          },
+        ],
+      };
+      expect(validateCashLiquidity(data, document)).toEqual([]);
+    });
+
+    it('ignores documents without cash credits', () => {
+      const data = createSeedWorkspace();
+      const document = {
+        entries: [
+          { id: 'a', accountCode: '642', debit: 100, credit: 0, memo: '' },
+          { id: 'b', accountCode: '411', debit: 0, credit: 100, memo: '' },
+        ],
+      };
+      expect(validateCashLiquidity(data, document)).toEqual([]);
     });
   });
 });

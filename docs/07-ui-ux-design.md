@@ -13,7 +13,8 @@ Desktop-first workspace layout inside the Tauri shell.
   and pre-fills the appropriate receivable/payable control accounts
 - Reports expose a monthly period selector that scopes the income statement,
   presents the trial balance as of period end and prepends non-navigable
-  opening-balance rows to period general ledgers
+  opening-balance rows to period general ledgers; periodic income statements
+  show prior-month delta badges coloured by favourability
 - Reports expose trial-balance rows as drill-down targets opening a per-account
   general ledger with running balances; ledger rows open the source document
   detail

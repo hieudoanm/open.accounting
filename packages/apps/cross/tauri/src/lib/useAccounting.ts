@@ -24,6 +24,7 @@ import {
   incomeClosingEntries,
   openingBalanceEntries,
   accountLedgerPosition,
+  validateCashLiquidity,
   validateIncomeClosingDocument,
   validateOpeningBalanceDocument,
   validateVatPaymentDocument,
@@ -873,6 +874,14 @@ export function useAccounting(): AccountingState {
         const vatPaymentErrors = validateVatPaymentDocument(data, document);
         if (vatPaymentErrors.length > 0) {
           throw new Error(vatPaymentErrors.join(' '));
+        }
+        const liquidityErrors = validateCashLiquidity(
+          data,
+          document,
+          documentId
+        );
+        if (liquidityErrors.length > 0) {
+          throw new Error(liquidityErrors.join(' '));
         }
         applyInventoryMovement(data, document);
       }

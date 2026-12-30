@@ -2550,6 +2550,23 @@ function Reports({
   const rows = trialBalance(data, period);
   const totals = trialBalanceTotals(rows);
   const income = incomeStatement(data, period);
+  const priorPeriod = useMemo(() => {
+    if (!period) return undefined;
+    const [year, month] = period.from.split('-').map(Number);
+    const prior = new Date(year, month - 2, 1);
+    const priorMonth = `${prior.getFullYear()}-${String(prior.getMonth() + 1).padStart(2, '0')}`;
+    const lastDay = new Date(
+      prior.getFullYear(),
+      prior.getMonth() + 1,
+      0
+    ).getDate();
+    return {
+      from: `${priorMonth}-01`,
+      to: `${priorMonth}-${String(lastDay).padStart(2, '0')}`,
+      label: priorMonth,
+    };
+  }, [period]);
+  const priorIncome = priorPeriod ? incomeStatement(data, priorPeriod) : null;
   const [ledgerAccountCode, setLedgerAccountCode] = useState<string | null>(
     null
   );
@@ -2653,22 +2670,57 @@ function Reports({
             Income statement{period ? ` — ${periodMonth}` : ''}
           </h2>
           <dl className="mt-4 space-y-4">
-            {[
-              ['Revenue', income.revenue],
-              ['Expenses', income.expenses],
-              ['Profit before tax', income.profitBeforeTax],
-              ['Output VAT payable', income.outputVat],
-            ].map(([label, value]) => (
-              <div
-                key={label}
-                className="border-base-200 flex items-center justify-between border-b pb-3 last:border-0">
-                <dt className="text-base-content/60 text-sm">{label}</dt>
-                <dd className="font-mono font-bold">
-                  {formatVnd(Number(value))}
-                </dd>
-              </div>
-            ))}
+            {(
+              [
+                ['Revenue', income.revenue, priorIncome?.revenue, true],
+                ['Expenses', income.expenses, priorIncome?.expenses, false],
+                [
+                  'Profit before tax',
+                  income.profitBeforeTax,
+                  priorIncome?.profitBeforeTax,
+                  true,
+                ],
+                [
+                  'Output VAT payable',
+                  income.outputVat,
+                  priorIncome?.outputVat,
+                  true,
+                ],
+              ] as [string, number, number | undefined, boolean][]
+            ).map(([label, value, prior, favorableWhenUp]) => {
+              const delta = prior !== undefined ? value - prior : undefined;
+              const favorable =
+                delta !== undefined &&
+                (favorableWhenUp ? delta >= 0 : delta <= 0);
+              return (
+                <div
+                  key={label}
+                  className="border-base-200 flex items-center justify-between border-b pb-3 last:border-0">
+                  <dt className="text-base-content/60 text-sm">{label}</dt>
+                  <dd className="flex items-center gap-2 font-mono font-bold">
+                    {delta !== undefined && delta !== 0 ? (
+                      <span
+                        className={cx(
+                          'badge badge-xs font-mono',
+                          favorable ? 'badge-success' : 'badge-error'
+                        )}
+                        title={`vs ${priorPeriod?.label}`}>
+                        {delta > 0 ? '+' : '−'}
+                        {formatVnd(Math.abs(delta))}
+                      </span>
+                    ) : null}
+                    {formatVnd(Number(value))}
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
+          {priorIncome && priorPeriod ? (
+            <p className="text-base-content/45 mt-3 text-xs">
+              Deltas compare against {priorPeriod.label}; badges are coloured by
+              favourability.
+            </p>
+          ) : null}
         </Card>
       </div>
       <div className="mt-4 grid gap-4 xl:grid-cols-2">

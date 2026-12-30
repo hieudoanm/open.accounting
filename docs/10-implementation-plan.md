@@ -92,6 +92,11 @@
   balance-capped amounts, exact cash-pairing validation and staleness
   protection, closing the invoice-to-settlement-to-payment tax cycle
 
+- Liquidity protection and comparative reporting: approval-time validation
+  blocking cash/bank overdrafts with same-document offset awareness, plus
+  prior-month comparison deltas coloured by favourability in periodic income
+  statements
+
 ## Next
 
 1. Relational storage if the portable JSON model outgrows a single document

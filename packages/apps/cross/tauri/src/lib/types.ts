@@ -72,6 +72,7 @@ export interface AccountingDocument {
   fixedAssetId?: string;
   correctedInvoiceId?: string;
   correctionDirection?: InvoiceCorrectionDirection;
+  paymentTermsDays?: number;
   entries: Entry[];
   createdAt: string;
   approvedAt?: string;
@@ -86,6 +87,7 @@ export interface Invoice {
   date: string;
   netAmount: number;
   vatAmount: number;
+  paymentTermsDays?: number;
   state: Exclude<EInvoiceState, 'notApplicable'>;
 }
 
@@ -214,6 +216,7 @@ export interface DocumentInput {
   fixedAssetId?: string;
   correctedInvoiceId?: string;
   correctionDirection?: InvoiceCorrectionDirection;
+  paymentTermsDays?: number;
   entries: Entry[];
 }
 

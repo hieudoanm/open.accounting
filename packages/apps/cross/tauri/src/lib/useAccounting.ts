@@ -38,6 +38,7 @@ import {
   validateDocumentDuplication,
   validateDocumentAttachment,
   validateDocumentNote,
+  validatePaymentTerms,
   validateDocument,
   validateDepreciationDocument,
   validateFixedAssetInput,
@@ -229,6 +230,7 @@ function invoiceForDocument(document: AccountingDocument): Invoice | null {
     date: document.date,
     netAmount: amounts.net,
     vatAmount: amounts.vat,
+    paymentTermsDays: document.paymentTermsDays,
     state: 'draft',
   };
 }
@@ -412,6 +414,19 @@ export function useAccounting(): AccountingState {
       });
       if (disposalInputErrors.length > 0) {
         throw new Error(disposalInputErrors.join(' '));
+      }
+      const termsErrors = validatePaymentTerms(input.paymentTermsDays);
+      if (termsErrors.length > 0) {
+        throw new Error(termsErrors.join(' '));
+      }
+      if (
+        input.paymentTermsDays !== undefined &&
+        input.type !== 'purchaseInvoice' &&
+        input.type !== 'salesInvoice'
+      ) {
+        throw new Error(
+          'Payment terms only apply to purchase and sales invoices.'
+        );
       }
       const now = new Date().toISOString();
       const document: AccountingDocument = {

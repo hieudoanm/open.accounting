@@ -77,6 +77,8 @@ export interface InvoiceSettlementRow {
   settlementStatus: InvoiceSettlementStatus;
   ageDays: number;
   agingBucket: InvoiceAgingBucket;
+  dueDate: string;
+  overdue: boolean;
 }
 
 export function makeId(prefix: string): string {
@@ -368,11 +370,10 @@ export interface CashFlowForecastMonth {
 }
 
 /**
- * Heuristic cash projection: open invoice balances are assumed to settle
- * inside their aging bucket windows (0-30 within the current month, 31-60
- * next month, 61-90 two months out, 90+ three months out), and recurring
- * templates repeat monthly on their due dates. This is a planning aid, not
- * a ledger fact.
+ * Heuristic cash projection: open invoice balances are expected in their
+ * due-date month (overdue amounts immediately), and recurring templates
+ * repeat monthly on their due dates. This is a planning aid, not a ledger
+ * fact.
  */
 export function cashFlowForecast(
   data: WorkspaceData,
@@ -381,12 +382,6 @@ export function cashFlowForecast(
 ): CashFlowForecastMonth[] {
   const today = asOf.toISOString().slice(0, 10);
   const currentMonth = today.slice(0, 7);
-  const bucketOffsets: Record<InvoiceAgingBucket, number> = {
-    '0-30': 0,
-    '31-60': 1,
-    '61-90': 2,
-    '90+': 3,
-  };
   const monthKeys: string[] = [];
   const [year, month] = currentMonth.split('-').map(Number);
   for (let index = 0; index < monthCount; index += 1) {
@@ -406,7 +401,13 @@ export function cashFlowForecast(
 
   for (const row of invoiceSettlementRows(data, asOf)) {
     if (row.outstandingAmount <= 0) continue;
-    const offset = bucketOffsets[row.agingBucket];
+    const dueMonth = row.dueDate.slice(0, 7);
+    let offset = monthKeys.indexOf(dueMonth);
+    if (offset === -1) {
+      // Overdue amounts are expected immediately; dues beyond the horizon
+      // fall outside the projection.
+      offset = dueMonth < currentMonth ? 0 : monthKeys.length;
+    }
     if (row.invoice.direction === 'outbound') {
       add(inflows, offset, row.outstandingAmount);
     } else {
@@ -2236,6 +2237,26 @@ export function signedInvoiceCorrectionAmounts(
   };
 }
 
+export const DEFAULT_PAYMENT_TERMS_DAYS = 30;
+
+/** Invoice due date: invoice date plus payment terms (default 30 days). */
+export function invoiceDueDate(
+  invoice: Pick<Invoice, 'date' | 'paymentTermsDays'>
+): string {
+  const terms = invoice.paymentTermsDays ?? DEFAULT_PAYMENT_TERMS_DAYS;
+  const date = new Date(`${invoice.date}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + terms);
+  return date.toISOString().slice(0, 10);
+}
+
+export function validatePaymentTerms(days: number | undefined): string[] {
+  if (days === undefined) return [];
+  if (!Number.isInteger(days) || days < 1 || days > 365) {
+    return ['Payment terms must be a whole number of days between 1 and 365.'];
+  }
+  return [];
+}
+
 export function invoiceAgingBucket(ageDays: number): InvoiceAgingBucket {
   if (ageDays <= 30) return '0-30';
   if (ageDays <= 60) return '31-60';
@@ -2288,6 +2309,7 @@ export function invoiceSettlementRows(
     );
     const outstandingAmount = Math.max(grossAmount - settledAmount, 0);
     const ageDays = invoiceAgeDays(invoice.date, asOf);
+    const dueDate = invoiceDueDate(invoice);
     return [
       {
         invoice,
@@ -2306,6 +2328,8 @@ export function invoiceSettlementRows(
               : 'open',
         ageDays,
         agingBucket: invoiceAgingBucket(ageDays),
+        dueDate,
+        overdue: outstandingAmount > 0 && asOfDate.slice(0, 10) > dueDate,
       },
     ];
   });

@@ -76,6 +76,12 @@
 > financial statements reflect the true position before, during and after the
 > closing workflow.
 
+## Accountant chasing overdue invoices
+
+> As an accountant, I want invoices to carry payment terms so due dates and
+> overdue exposure surface automatically — in the aging tables and in cash
+> projections — instead of tracking collection deadlines in a spreadsheet.
+
 ## Chief accountant clearing the approval queue
 
 > As a chief accountant, I want to select a batch of reviewed documents and

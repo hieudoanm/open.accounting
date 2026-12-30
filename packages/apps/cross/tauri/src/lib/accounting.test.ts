@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   accumulatedDepreciation,
   searchDocuments,
+  invoiceDueDate,
+  validatePaymentTerms,
   amountInWords,
   applyInventoryMovement,
   approvedDocuments,
@@ -858,18 +860,19 @@ describe('monthly income trend', () => {
 });
 
 describe('cash flow forecast', () => {
-  it('projects open invoices into aging bucket windows', () => {
+  it('projects open invoices into their due-date months', () => {
     const data = createSeedWorkspace();
     const asOf = new Date('2026-12-29T00:00:00Z');
     const forecast = cashFlowForecast(data, 4, asOf);
     expect(forecast).toHaveLength(4);
     expect(forecast[0].month).toBe('2026-12');
 
-    // inv-in-2 payable (100m open, 0-30 bucket) lands in the current month
-    // as outflow; inv-out-1 receivable (580m open, 31-60 bucket) next month
-    expect(forecast[0].expectedOutflow).toBeGreaterThanOrEqual(100_000_000);
+    // inv-out-1 receivable (580m open, due 2026-12-08 at default 30-day
+    // terms) lands in december; inv-in-2 payable (100m open, due
+    // 2027-01-04) lands in january
+    expect(forecast[0].expectedInflow).toBeGreaterThanOrEqual(580_000_000);
     const january = forecast[1];
-    expect(january.expectedInflow).toBeGreaterThanOrEqual(580_000_000);
+    expect(january.expectedOutflow).toBeGreaterThanOrEqual(100_000_000);
 
     // recurring rent (25m payment, next due 2027-01-05) hits january onward
     expect(january.expectedOutflow).toBeGreaterThanOrEqual(25_000_000);
@@ -882,6 +885,23 @@ describe('cash flow forecast', () => {
     expect(forecast[0].projectedBalance).toBe(expected);
     expected += forecast[1].net;
     expect(forecast[1].projectedBalance).toBe(expected);
+  });
+
+  it('honours explicit payment terms when placing open invoices', () => {
+    const data = createSeedWorkspace();
+    const extended = {
+      ...data,
+      invoices: data.invoices.map((invoice) =>
+        invoice.id === 'inv-out-1'
+          ? { ...invoice, paymentTermsDays: 90 }
+          : invoice
+      ),
+    };
+    const asOf = new Date('2026-12-29T00:00:00Z');
+    const forecast = cashFlowForecast(extended, 4, asOf);
+    // 90-day terms push the 2026-11-08 invoice to 2027-02-06 — february
+    expect(forecast[0].expectedInflow).toBeLessThan(580_000_000);
+    expect(forecast[2].expectedInflow).toBeGreaterThanOrEqual(580_000_000);
   });
 
   it('ignores recurring journals that do not touch cash accounts', () => {
@@ -3253,5 +3273,42 @@ describe('searchDocuments', () => {
     expect(searchDocuments(data, 's')).toEqual([]);
     expect(searchDocuments(data, '  ')).toEqual([]);
     expect(searchDocuments(data, ' SI-0001 ').length).toBeGreaterThan(0);
+  });
+});
+
+describe('payment terms and due dates', () => {
+  it('computes due dates from invoice date plus terms', () => {
+    expect(invoiceDueDate({ date: '2026-11-08' })).toBe('2026-12-08');
+    expect(invoiceDueDate({ date: '2026-11-08', paymentTermsDays: 90 })).toBe(
+      '2027-02-06'
+    );
+    expect(invoiceDueDate({ date: '2026-01-31', paymentTermsDays: 30 })).toBe(
+      '2026-03-02'
+    );
+  });
+
+  it('validates payment terms ranges', () => {
+    expect(validatePaymentTerms(undefined)).toEqual([]);
+    expect(validatePaymentTerms(30)).toEqual([]);
+    expect(validatePaymentTerms(0).join(' ')).toContain('between 1 and 365');
+    expect(validatePaymentTerms(366).join(' ')).toContain('between 1 and 365');
+    expect(validatePaymentTerms(1.5).join(' ')).toContain('between 1 and 365');
+  });
+
+  it('marks settlement rows overdue only when outstanding past the due date', () => {
+    const data = createSeedWorkspace();
+    const rows = invoiceSettlementRows(data, new Date('2026-12-29T00:00:00Z'));
+    const receivable = rows.find((row) => row.invoice.id === 'inv-out-1');
+    expect(receivable?.dueDate).toBe('2026-12-08');
+    expect(receivable?.overdue).toBe(true);
+
+    const payable = rows.find((row) => row.invoice.id === 'inv-in-2');
+    expect(payable?.dueDate).toBe('2027-01-04');
+    expect(payable?.overdue).toBe(false);
+
+    // fully settled rows never count as overdue
+    const early = invoiceSettlementRows(data, new Date('2026-12-01T00:00:00Z'));
+    const earlyReceivable = early.find((row) => row.invoice.id === 'inv-out-1');
+    expect(earlyReceivable?.overdue ?? false).toBe(false);
   });
 });

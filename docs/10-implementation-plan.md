@@ -133,6 +133,9 @@
 - Bulk approval operations: queue-level multi-selection with batch
   approval threading evolving liquidity, inventory and settlement state,
   plus per-document failure reporting
+- Invoice payment terms: configurable terms in days deriving invoice due
+  dates, overdue detection in settlement aging and due-date-aware cash-flow
+  forecast placement
 
 ## Next
 

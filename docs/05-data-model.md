@@ -101,6 +101,10 @@ key is versioned for future migrations.
 - Recurring templates are configuration records, not ledger data; generated
   documents are ordinary drafts validated like any manual document, and
   template dates advance month-by-month clamped to month end
+- Invoices carry optional payment terms in days (default 30); due dates are
+  derived, never stored, and rows count overdue only while outstanding
+  amounts survive past the due date; cash-flow forecasts place open amounts
+  in their due-date month, overdue amounts immediately
 - Bulk approval threads the workspace through each document in sequence, so
   liquidity, inventory and settlement validations observe earlier approvals
   in the same batch; failures are reported per document without blocking

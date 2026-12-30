@@ -646,6 +646,7 @@ function OpenInvoiceSettlementTable({
               <th className="text-right">Gross</th>
               <th className="text-right">Settled</th>
               <th className="text-right">Outstanding</th>
+              <th>Due</th>
               <th>Age</th>
               <th>Status</th>
               <th className="text-right">
@@ -668,6 +669,14 @@ function OpenInvoiceSettlementTable({
                 </td>
                 <td className="text-right font-mono font-bold">
                   {formatVnd(row.outstandingAmount)}
+                </td>
+                <td>
+                  <span className="font-mono">{row.dueDate}</span>
+                  {row.overdue ? (
+                    <span className="badge badge-error badge-sm ml-2">
+                      overdue
+                    </span>
+                  ) : null}
                 </td>
                 <td>
                   <span className="font-mono">{row.ageDays}d</span>
@@ -703,7 +712,7 @@ function OpenInvoiceSettlementTable({
               <td className="text-right font-mono">
                 {formatVnd(totals.outstanding)}
               </td>
-              <td colSpan={3} />
+              <td colSpan={4} />
             </tr>
           </tfoot>
         </table>
@@ -1815,6 +1824,7 @@ function NewDocumentModal({
   const [description, setDescription] = useState('');
   const [amount, setAmount] = useState('');
   const [vatRate, setVatRate] = useState(10);
+  const [paymentTerms, setPaymentTerms] = useState('30');
   const [itemSku, setItemSku] = useState('');
   const [quantity, setQuantity] = useState('1');
   const [warehouseId, setWarehouseId] = useState(data.warehouses[0]?.id ?? '');
@@ -2162,6 +2172,9 @@ function NewDocumentModal({
           (type === 'receipt' || type === 'payment') && settlementInvoiceId
             ? settlementInvoiceId
             : undefined,
+        paymentTermsDays: invoiceType
+          ? Number.parseInt(paymentTerms, 10) || undefined
+          : undefined,
         entries: entries.filter((entry) => entry.debit + entry.credit > 0),
       });
       onClose();
@@ -2476,18 +2489,38 @@ function NewDocumentModal({
               </div>
             ) : null}
             {type === 'purchaseInvoice' || type === 'salesInvoice' ? (
-              <label className="form-control md:col-span-2">
-                <span className="label-text mb-1 font-semibold">VAT rate</span>
-                <select
-                  className="select select-bordered w-full font-mono"
-                  value={vatRate}
-                  onChange={(event) => setVatRate(Number(event.target.value))}>
-                  <option value={0}>0%</option>
-                  <option value={5}>5%</option>
-                  <option value={8}>8%</option>
-                  <option value={10}>10%</option>
-                </select>
-              </label>
+              <>
+                <label className="form-control">
+                  <span className="label-text mb-1 font-semibold">
+                    VAT rate
+                  </span>
+                  <select
+                    className="select select-bordered w-full font-mono"
+                    value={vatRate}
+                    onChange={(event) =>
+                      setVatRate(Number(event.target.value))
+                    }>
+                    <option value={0}>0%</option>
+                    <option value={5}>5%</option>
+                    <option value={8}>8%</option>
+                    <option value={10}>10%</option>
+                  </select>
+                </label>
+                <label className="form-control">
+                  <span className="label-text mb-1 font-semibold">
+                    Payment terms (days)
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    className="input input-bordered w-full font-mono"
+                    value={paymentTerms}
+                    aria-label="Payment terms in days"
+                    onChange={(event) => setPaymentTerms(event.target.value)}
+                  />
+                </label>
+              </>
             ) : null}
             {type === 'purchaseInvoice' ||
             type === 'salesInvoice' ||

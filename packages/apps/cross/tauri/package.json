@@ -1,5 +1,5 @@
 {
-  "name": "@open-accounting/tauri",
+  "name": "@open.accounting/tauri",
   "version": "0.0.1",
   "private": true,
   "description": "Open Accounting — a local-first accounting operations workspace",

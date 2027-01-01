@@ -1,5 +1,5 @@
 {
-  "name": "@open-accounting/workspace",
+  "name": "@open.accounting/workspace",
   "version": "0.0.1",
   "private": true,
   "description": "Open Accounting monorepo",
@@ -21,8 +21,8 @@
     "typecheck": "turbo run typecheck",
     "format": "turbo run format",
     "prepare": "husky || true",
-    "dev:desktop": "pnpm --filter @open-accounting/tauri dev:desktop",
-    "build:desktop": "pnpm --filter @open-accounting/tauri build:desktop"
+    "dev:desktop": "pnpm --filter @open.accounting/tauri dev:desktop",
+    "build:desktop": "pnpm --filter @open.accounting/tauri build:desktop"
   },
   "devDependencies": {
     "@commitlint/cli": "21.3.0",

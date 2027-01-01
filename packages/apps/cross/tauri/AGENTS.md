@@ -1,4 +1,4 @@
-# @open-accounting/tauri
+# @open.accounting/tauri
 
 Local-first Open Accounting product frontend. Next.js 16 static export + React
 19 + Tailwind CSS v4 + DaisyUI 5, embedded in a thin Tauri v2 shell. The app is

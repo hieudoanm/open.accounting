@@ -50,10 +50,10 @@ pnpm run test:coverage  # vitest + v8, 80% thresholds enforced
 ## Validation
 
 ```bash
-pnpm --filter @open-accounting/landing typecheck
-pnpm --filter @open-accounting/landing lint
-pnpm --filter @open-accounting/landing test:coverage
-pnpm --filter @open-accounting/landing build
+pnpm --filter @open.accounting/landing typecheck
+pnpm --filter @open.accounting/landing lint
+pnpm --filter @open.accounting/landing test:coverage
+pnpm --filter @open.accounting/landing build
 ```
 
 Keep test coverage at or above 80%.

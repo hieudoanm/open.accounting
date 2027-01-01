@@ -4,10 +4,10 @@ pnpm/turbo monorepo, static everywhere.
 
 ## Packages
 
-- `packages/apps/cross/tauri` — `@open-accounting/tauri`; the product: Next.js
+- `packages/apps/cross/tauri` — `@open.accounting/tauri`; the product: Next.js
   static export embedded in a Tauri v2 desktop shell. Domain logic in `src/lib`,
   components presentational
-- `packages/landing` — `@open-accounting/landing`; marketing/downloads site,
+- `packages/landing` — `@open.accounting/landing`; marketing/downloads site,
   Next.js static export → GitHub Pages
 
 ## Data flow
